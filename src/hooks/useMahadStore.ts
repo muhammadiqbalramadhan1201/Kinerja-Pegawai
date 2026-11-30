@@ -21,7 +21,15 @@ function loadDatabase(): MahadDatabase {
       return INITIAL_MAHAD_DATA;
     }
     return {
-      employees: parsed.employees ?? INITIAL_MAHAD_DATA.employees,
+      employees: (parsed.employees ?? INITIAL_MAHAD_DATA.employees).map(
+        (emp) => ({
+          ...emp,
+          isPenilai:
+            typeof emp.isPenilai === 'boolean'
+              ? emp.isPenilai
+              : emp.id === 'emp-1',
+        }),
+      ),
       kpis: parsed.kpis ?? INITIAL_MAHAD_DATA.kpis,
       summaries: parsed.summaries ?? INITIAL_MAHAD_DATA.summaries,
       prokers: parsed.prokers ?? INITIAL_MAHAD_DATA.prokers,

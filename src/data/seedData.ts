@@ -12,6 +12,7 @@ export const INITIAL_MAHAD_DATA: MahadDatabase = {
       jenisPegawai: 'Guru / Asatidz',
       niy: 'AN-2018-001',
       jabatan: "Mudir Ma'had",
+      isPenilai: true,
     },
     {
       id: 'emp-2',
@@ -23,6 +24,7 @@ export const INITIAL_MAHAD_DATA: MahadDatabase = {
       jenisPegawai: 'Guru / Asatidz',
       niy: 'AN-2020-014',
       jabatan: 'Guru Tahfidz',
+      isPenilai: false,
     },
     {
       id: 'emp-3',
@@ -34,6 +36,7 @@ export const INITIAL_MAHAD_DATA: MahadDatabase = {
       jenisPegawai: 'Tenaga Kependidikan / Staf',
       niy: 'AN-2021-027',
       jabatan: 'Staf Keuangan',
+      isPenilai: false,
     },
     {
       id: 'emp-4',
@@ -45,6 +48,7 @@ export const INITIAL_MAHAD_DATA: MahadDatabase = {
       jenisPegawai: 'Pengasuhan / Musyrif',
       niy: 'AN-2024-042',
       jabatan: 'Musyrif Asrama',
+      isPenilai: false,
     },
   ],
   kpis: [

@@ -1,4 +1,4 @@
-export type UserRole = 'Admin' | 'Penilai' | 'Pegawai';
+export type UserRole = 'Admin' | 'Pegawai';
 
 export type NavSection =
   | 'dashboard'
@@ -24,6 +24,7 @@ export interface Employee {
   jenisPegawai: JenisPegawai;
   niy: string;
   jabatan: string;
+  isPenilai: boolean;
 }
 
 export type KpiJenis =

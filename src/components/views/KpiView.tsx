@@ -67,16 +67,21 @@ export function KpiView({
   onDeleteKpi,
   onNavigateToPenilaian,
 }: KpiViewProps) {
+  const isPenilaiPegawai = role === 'Pegawai' && activeEmployee.isPenilai;
+  const [pegawaiScope, setPegawaiScope] = useState<'saya' | 'bawahan'>('saya');
+
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>(
     employees[1]?.id ?? employees[0]?.id ?? '',
   );
 
-  const effectiveEmployeeId =
-    role === 'Pegawai'
-      ? activeEmployee.id
-      : employees.some((e) => e.id === selectedEmployeeId)
-        ? selectedEmployeeId
-        : (employees[0]?.id ?? '');
+  const canBrowseAll =
+    role === 'Admin' || (isPenilaiPegawai && pegawaiScope === 'bawahan');
+
+  const effectiveEmployeeId = !canBrowseAll
+    ? activeEmployee.id
+    : employees.some((e) => e.id === selectedEmployeeId)
+      ? selectedEmployeeId
+      : (employees[0]?.id ?? '');
 
   const currentEmployee =
     employees.find((e) => e.id === effectiveEmployeeId) ?? activeEmployee;
@@ -127,7 +132,10 @@ export function KpiView({
       sasaranIndikator: '',
       jenis: 'Kuantitatif',
       target: '',
-      bobot: Math.max(5, Math.min(30, 100 - totalBobot > 0 ? 100 - totalBobot : 20)),
+      bobot: Math.max(
+        5,
+        Math.min(30, 100 - totalBobot > 0 ? 100 - totalBobot : 20),
+      ),
     });
     setKpiError('');
     setIsKpiModalOpen(true);
@@ -223,6 +231,9 @@ export function KpiView({
   };
 
   const isAdmin = role === 'Admin';
+  const canEditRealisasi =
+    role === 'Pegawai' && effectiveEmployeeId === activeEmployee.id;
+
   const weightStatusColor =
     totalBobot === 100
       ? 'text-emerald-700'
@@ -235,44 +246,71 @@ export function KpiView({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            {role === 'Pegawai'
-              ? 'Daftar KPI & Capaian Saya'
-              : 'Penugasan KPI & Tugas Pegawai'}
+            {role === 'Admin'
+              ? 'Penugasan KPI & Tugas Pegawai'
+              : 'Daftar KPI & Realisasi Capaian'}
           </h1>
           <p className="mt-1 text-sm text-slate-500">
             {isAdmin
               ? `Tetapkan indikator kinerja, target, dan bobot untuk periode ${periode}.`
-              : role === 'Pegawai'
-                ? `Pantau target KPI dan perbarui realisasi capaian Anda untuk ${periode}.`
-                : `Tinjau daftar indikator KPI dan realisasi pegawai untuk periode ${periode}.`}
+              : `Pantau target KPI dan perbarui realisasi capaian pada ${periode}.`}
           </p>
         </div>
 
-        {isAdmin && (
-          <button
-            type="button"
-            onClick={openAddKpiModal}
-            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            Tugaskan KPI Baru
-          </button>
-        )}
-        {role === 'Penilai' && (
-          <button
-            type="button"
-            onClick={() => onNavigateToPenilaian(effectiveEmployeeId)}
-            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap shrink-0"
-          >
-            Beri Skor di Menu Penilaian
-          </button>
-        )}
+        <div className="flex items-center gap-3 shrink-0">
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={openAddKpiModal}
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4" />
+              Tugaskan KPI Baru
+            </button>
+          )}
+          {isPenilaiPegawai && pegawaiScope === 'bawahan' && (
+            <button
+              type="button"
+              onClick={() => onNavigateToPenilaian(effectiveEmployeeId)}
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap"
+            >
+              Nilai KPI Pegawai Ini
+            </button>
+          )}
+        </div>
       </div>
+
+      {isPenilaiPegawai && (
+        <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg w-fit">
+          <button
+            type="button"
+            onClick={() => setPegawaiScope('saya')}
+            className={`px-4 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
+              pegawaiScope === 'saya'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            KPI Saya (Isi Realisasi)
+          </button>
+          <button
+            type="button"
+            onClick={() => setPegawaiScope('bawahan')}
+            className={`px-4 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
+              pegawaiScope === 'bawahan'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Pantau KPI Pegawai (Penilai)
+          </button>
+        </div>
+      )}
 
       {/* Employee Selector & Bobot Meter */}
       <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
         <div className="flex-1 min-w-0">
-          {role !== 'Pegawai' ? (
+          {canBrowseAll ? (
             <div className="flex flex-col sm:flex-row sm:items-center gap-3">
               <label
                 htmlFor="kpi-employee-select"
@@ -434,7 +472,7 @@ export function KpiView({
                           className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-teal-700 bg-teal-50 hover:bg-teal-100 rounded-md transition-colors"
                         >
                           <Eye className="w-3.5 h-3.5" />
-                          {role === 'Pegawai' ? 'Input Realisasi' : 'Detail'}
+                          {canEditRealisasi ? 'Input Realisasi' : 'Detail'}
                         </button>
                         {isAdmin && (
                           <>
@@ -689,7 +727,7 @@ export function KpiView({
                 rows={3}
                 value={realisasiInput}
                 onChange={(e) => setRealisasiInput(e.target.value)}
-                disabled={role === 'Penilai'}
+                disabled={!canEditRealisasi}
                 placeholder="Tuliskan capaian nyata yang telah dilaksanakan..."
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600 disabled:bg-slate-50"
               />
@@ -703,7 +741,7 @@ export function KpiView({
                 rows={2}
                 value={catatanPegawaiInput}
                 onChange={(e) => setCatatanPegawaiInput(e.target.value)}
-                disabled={role === 'Penilai'}
+                disabled={!canEditRealisasi}
                 placeholder="Keterangan tambahan atau kendala lapangan..."
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600 disabled:bg-slate-50"
               />
@@ -726,7 +764,7 @@ export function KpiView({
               >
                 Tutup
               </button>
-              {role !== 'Penilai' && (
+              {canEditRealisasi && (
                 <button
                   type="submit"
                   className="px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800"

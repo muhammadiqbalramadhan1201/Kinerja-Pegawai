@@ -3,6 +3,7 @@ import {
   CheckCircle2,
   ExternalLink,
   FileText,
+  Info,
   Pencil,
   Plus,
   Trash2,
@@ -52,15 +53,22 @@ export function ProkerLpjView({
   onUpdateLpj,
   onDeleteLpj,
 }: ProkerLpjViewProps) {
+  const isPenilaiPegawai = role === 'Pegawai' && activeEmployee.isPenilai;
+  const [pegawaiScope, setPegawaiScope] = useState<'saya' | 'review'>('saya');
   const [activeTab, setActiveTab] = useState<'proker' | 'lpj'>('proker');
   const [filterEmployee, setFilterEmployee] = useState<string>('Semua');
   const [filterStatus, setFilterStatus] = useState<string>('Semua');
 
-  // Proker Form Modal
+  // Strict domain rule: ONLY Pegawai fills/edits their own Proker & LPJ
+  const isFillingOwn =
+    role === 'Pegawai' && (!isPenilaiPegawai || pegawaiScope === 'saya');
+  const isReviewingOthers =
+    isPenilaiPegawai && pegawaiScope === 'review';
+
+  // Proker Form Modal (strictly for activeEmployee)
   const [prokerModalOpen, setProkerModalOpen] = useState(false);
   const [editingProker, setEditingProker] = useState<ProkerItem | null>(null);
   const [prokerForm, setProkerForm] = useState({
-    employeeId: activeEmployee.id,
     kpiId: '',
     namaProgram: '',
     tujuan: '',
@@ -71,11 +79,10 @@ export function ProkerLpjView({
     status: 'Diajukan' as ProkerStatus,
   });
 
-  // LPJ Form Modal
+  // LPJ Form Modal (strictly for activeEmployee)
   const [lpjModalOpen, setLpjModalOpen] = useState(false);
   const [editingLpj, setEditingLpj] = useState<LpjItem | null>(null);
   const [lpjForm, setLpjForm] = useState({
-    employeeId: activeEmployee.id,
     prokerId: '',
     namaKegiatan: '',
     ringkasanPelaksanaan: '',
@@ -86,7 +93,7 @@ export function ProkerLpjView({
     status: 'Diajukan' as LpjStatus,
   });
 
-  // Review Modals (Admin / Penilai)
+  // Review Modals (for Pegawai designated as Penilai)
   const [reviewProkerTarget, setReviewProkerTarget] =
     useState<ProkerItem | null>(null);
   const [reviewProkerStatus, setReviewProkerStatus] =
@@ -106,58 +113,59 @@ export function ProkerLpjView({
     title: string;
   } | null>(null);
 
-  const isReviewer = role === 'Admin' || role === 'Penilai';
-
   const visibleProkers = useMemo(() => {
     return prokers.filter((p) => {
       if (p.periode !== periode) return false;
-      if (role === 'Pegawai' && p.employeeId !== activeEmployee.id)
+      if (isFillingOwn && p.employeeId !== activeEmployee.id) return false;
+      if (isReviewingOthers && p.employeeId === activeEmployee.id) return false;
+      if (!isFillingOwn && filterEmployee !== 'Semua' && p.employeeId !== filterEmployee) {
         return false;
-      if (
-        role !== 'Pegawai' &&
-        filterEmployee !== 'Semua' &&
-        p.employeeId !== filterEmployee
-      )
-        return false;
+      }
       if (filterStatus !== 'Semua' && p.status !== filterStatus) return false;
       return true;
     });
-  }, [prokers, periode, role, activeEmployee.id, filterEmployee, filterStatus]);
+  }, [
+    prokers,
+    periode,
+    isFillingOwn,
+    isReviewingOthers,
+    activeEmployee.id,
+    filterEmployee,
+    filterStatus,
+  ]);
 
   const visibleLpjs = useMemo(() => {
     return lpjs.filter((l) => {
       if (l.periode !== periode) return false;
-      if (role === 'Pegawai' && l.employeeId !== activeEmployee.id)
+      if (isFillingOwn && l.employeeId !== activeEmployee.id) return false;
+      if (isReviewingOthers && l.employeeId === activeEmployee.id) return false;
+      if (!isFillingOwn && filterEmployee !== 'Semua' && l.employeeId !== filterEmployee) {
         return false;
-      if (
-        role !== 'Pegawai' &&
-        filterEmployee !== 'Semua' &&
-        l.employeeId !== filterEmployee
-      )
-        return false;
+      }
       if (filterStatus !== 'Semua' && l.status !== filterStatus) return false;
       return true;
     });
-  }, [lpjs, periode, role, activeEmployee.id, filterEmployee, filterStatus]);
+  }, [
+    lpjs,
+    periode,
+    isFillingOwn,
+    isReviewingOthers,
+    activeEmployee.id,
+    filterEmployee,
+    filterStatus,
+  ]);
 
-  const employeeKpisForForm = kpis.filter(
-    (k) => k.employeeId === prokerForm.employeeId && k.periode === periode,
+  const myKpisForForm = kpis.filter(
+    (k) => k.employeeId === activeEmployee.id && k.periode === periode,
   );
 
-  const employeeProkersForLpj = prokers.filter(
-    (p) => p.employeeId === lpjForm.employeeId && p.periode === periode,
+  const myProkersForLpj = prokers.filter(
+    (p) => p.employeeId === activeEmployee.id && p.periode === periode,
   );
 
   const openCreateProker = () => {
-    const ownerId =
-      role === 'Pegawai'
-        ? activeEmployee.id
-        : filterEmployee !== 'Semua'
-          ? filterEmployee
-          : activeEmployee.id;
     setEditingProker(null);
     setProkerForm({
-      employeeId: ownerId,
       kpiId: '',
       namaProgram: '',
       tujuan: '',
@@ -173,7 +181,6 @@ export function ProkerLpjView({
   const openEditProker = (item: ProkerItem) => {
     setEditingProker(item);
     setProkerForm({
-      employeeId: item.employeeId,
       kpiId: item.kpiId ?? '',
       namaProgram: item.namaProgram,
       tujuan: item.tujuan,
@@ -201,6 +208,7 @@ export function ProkerLpjView({
     } else {
       onAddProker({
         ...prokerForm,
+        employeeId: activeEmployee.id,
         kpiId: prokerForm.kpiId || undefined,
         periode,
         status: submitStatus,
@@ -211,15 +219,8 @@ export function ProkerLpjView({
   };
 
   const openCreateLpj = () => {
-    const ownerId =
-      role === 'Pegawai'
-        ? activeEmployee.id
-        : filterEmployee !== 'Semua'
-          ? filterEmployee
-          : activeEmployee.id;
     setEditingLpj(null);
     setLpjForm({
-      employeeId: ownerId,
       prokerId: '',
       namaKegiatan: '',
       ringkasanPelaksanaan: '',
@@ -235,7 +236,6 @@ export function ProkerLpjView({
   const openEditLpj = (item: LpjItem) => {
     setEditingLpj(item);
     setLpjForm({
-      employeeId: item.employeeId,
       prokerId: item.prokerId ?? '',
       namaKegiatan: item.namaKegiatan,
       ringkasanPelaksanaan: item.ringkasanPelaksanaan,
@@ -265,6 +265,7 @@ export function ProkerLpjView({
     } else {
       onAddLpj({
         ...lpjForm,
+        employeeId: activeEmployee.id,
         prokerId: lpjForm.prokerId || undefined,
         periode,
         status: submitStatus,
@@ -317,41 +318,109 @@ export function ProkerLpjView({
     setReviewLpjTarget(null);
   };
 
+  const prokerCount = prokers.filter((p) => {
+    if (p.periode !== periode) return false;
+    if (isFillingOwn) return p.employeeId === activeEmployee.id;
+    if (isReviewingOthers) return p.employeeId !== activeEmployee.id;
+    return true;
+  }).length;
+
+  const lpjCount = lpjs.filter((l) => {
+    if (l.periode !== periode) return false;
+    if (isFillingOwn) return l.employeeId === activeEmployee.id;
+    if (isReviewingOthers) return l.employeeId !== activeEmployee.id;
+    return true;
+  }).length;
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Program Kerja (Proker) & LPJ
+            {role === 'Admin'
+              ? 'Monitoring Program Kerja & LPJ Pegawai'
+              : 'Program Kerja (Proker) & LPJ'}
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Pengajuan rencana kerja dan laporan pertanggungjawaban kegiatan ·{' '}
-            {periode}
+            {role === 'Admin'
+              ? `Pemantauan status Program Kerja dan LPJ yang diisi oleh pegawai · ${periode}`
+              : isReviewingOthers
+                ? `Tinjau dan verifikasi Proker serta LPJ yang diajukan oleh pegawai · ${periode}`
+                : `Isi dan ajukan Program Kerja serta Laporan Pertanggungjawaban Anda · ${periode}`}
           </p>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
-          {activeTab === 'proker' ? (
-            <button
-              type="button"
-              onClick={openCreateProker}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap"
-            >
-              <Plus className="w-4 h-4" />
-              Buat Program Kerja
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={openCreateLpj}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap"
-            >
-              <Plus className="w-4 h-4" />
-              Buat LPJ Kegiatan
-            </button>
-          )}
-        </div>
+        {/* ONLY Pegawai filling their own Proker & LPJ sees create buttons */}
+        {isFillingOwn && (
+          <div className="flex items-center gap-3 shrink-0">
+            {activeTab === 'proker' ? (
+              <button
+                type="button"
+                onClick={openCreateProker}
+                className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap"
+              >
+                <Plus className="w-4 h-4" />
+                Buat Program Kerja
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={openCreateLpj}
+                className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap"
+              >
+                <Plus className="w-4 h-4" />
+                Buat LPJ Kegiatan
+              </button>
+            )}
+          </div>
+        )}
       </div>
+
+      {/* Admin Read-Only Policy Banner */}
+      {role === 'Admin' && (
+        <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex items-center gap-3 text-xs text-slate-600">
+          <Info className="w-4 h-4 text-teal-700 shrink-0" />
+          <span>
+            Pengisian dan pengajuan Program Kerja serta LPJ dilakukan oleh
+            masing-masing <strong>Pegawai</strong>. Verifikasi dan penilaian
+            dilakukan oleh pegawai yang ditunjuk sebagai <strong>Penilai</strong>.
+          </span>
+        </div>
+      )}
+
+      {/* Scope Switcher for Pegawai who is also designated as Penilai */}
+      {isPenilaiPegawai && (
+        <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg w-fit">
+          <button
+            type="button"
+            onClick={() => {
+              setPegawaiScope('saya');
+              setFilterEmployee('Semua');
+            }}
+            className={`px-4 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
+              pegawaiScope === 'saya'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Proker & LPJ Saya (Isi & Ajukan)
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setPegawaiScope('review');
+              setFilterEmployee('Semua');
+            }}
+            className={`px-4 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
+              pegawaiScope === 'review'
+                ? 'bg-white text-slate-900 shadow-sm'
+                : 'text-slate-600 hover:text-slate-900'
+            }`}
+          >
+            Review Pegawai (Peran Penilai)
+          </button>
+        </div>
+      )}
 
       {/* Tab Switcher + Filters */}
       <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -368,15 +437,7 @@ export function ProkerLpjView({
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Program Kerja (
-            {
-              prokers.filter(
-                (p) =>
-                  p.periode === periode &&
-                  (role !== 'Pegawai' || p.employeeId === activeEmployee.id),
-              ).length
-            }
-            )
+            Program Kerja ({prokerCount})
           </button>
           <button
             type="button"
@@ -390,20 +451,12 @@ export function ProkerLpjView({
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Laporan Pertanggungjawaban / LPJ (
-            {
-              lpjs.filter(
-                (l) =>
-                  l.periode === periode &&
-                  (role !== 'Pegawai' || l.employeeId === activeEmployee.id),
-              ).length
-            }
-            )
+            Laporan Pertanggungjawaban / LPJ ({lpjCount})
           </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
-          {role !== 'Pegawai' && (
+          {!isFillingOwn && (
             <select
               aria-label="Filter Pegawai"
               value={filterEmployee}
@@ -411,11 +464,15 @@ export function ProkerLpjView({
               className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-teal-600"
             >
               <option value="Semua">Semua Pegawai</option>
-              {employees.map((emp) => (
-                <option key={emp.id} value={emp.id}>
-                  {emp.nama}
-                </option>
-              ))}
+              {employees
+                .filter(
+                  (emp) => !isReviewingOthers || emp.id !== activeEmployee.id,
+                )
+                .map((emp) => (
+                  <option key={emp.id} value={emp.id}>
+                    {emp.nama}
+                  </option>
+                ))}
             </select>
           )}
 
@@ -445,21 +502,22 @@ export function ProkerLpjView({
             <p className="text-sm font-medium text-slate-700">
               Belum ada Program Kerja pada filter yang dipilih.
             </p>
-            <p className="mt-1 text-xs text-slate-500">
-              Ajukan Program Kerja baru agar rencana kegiatan dan anggaran dapat
-              ditinjau pimpinan.
-            </p>
+            {isFillingOwn && (
+              <p className="mt-1 text-xs text-slate-500">
+                Klik tombol "Buat Program Kerja" untuk mengisi dan mengajukan
+                rencana kegiatan Anda.
+              </p>
+            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4">
             {visibleProkers.map((item) => {
               const owner = employees.find((e) => e.id === item.employeeId);
               const linkedKpi = kpis.find((k) => k.id === item.kpiId);
-              const canModify =
-                role === 'Admin' ||
-                (role === 'Pegawai' &&
-                  item.employeeId === activeEmployee.id &&
-                  item.status !== 'Disetujui');
+              const canPegawaiEdit =
+                isFillingOwn &&
+                item.employeeId === activeEmployee.id &&
+                item.status !== 'Disetujui';
 
               return (
                 <div
@@ -483,7 +541,7 @@ export function ProkerLpjView({
                     </div>
                     <div className="flex items-center gap-3 shrink-0">
                       <StatusText status={item.status} />
-                      {isReviewer && (
+                      {isReviewingOthers && (
                         <button
                           type="button"
                           onClick={() => openReviewProker(item)}
@@ -493,7 +551,7 @@ export function ProkerLpjView({
                           Review Proker
                         </button>
                       )}
-                      {canModify && (
+                      {canPegawaiEdit && (
                         <>
                           <button
                             type="button"
@@ -566,7 +624,7 @@ export function ProkerLpjView({
                   {item.catatanReview && (
                     <div className="mt-4 pt-4 border-t border-slate-100 text-xs text-slate-700">
                       <span className="font-semibold text-slate-900">
-                        Catatan Review Pimpinan:{' '}
+                        Catatan Review Penilai:{' '}
                       </span>
                       {item.catatanReview}
                     </div>
@@ -581,21 +639,22 @@ export function ProkerLpjView({
           <p className="text-sm font-medium text-slate-700">
             Belum ada Laporan Pertanggungjawaban (LPJ) pada filter yang dipilih.
           </p>
-          <p className="mt-1 text-xs text-slate-500">
-            Setelah program selesai dilaksanakan, unggah LPJ beserta realisasi
-            target dan anggaran.
-          </p>
+          {isFillingOwn && (
+            <p className="mt-1 text-xs text-slate-500">
+              Setelah kegiatan selesai dilaksanakan, klik "Buat LPJ Kegiatan"
+              untuk melaporkan realisasi target dan anggaran Anda.
+            </p>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4">
           {visibleLpjs.map((item) => {
             const owner = employees.find((e) => e.id === item.employeeId);
             const linkedProker = prokers.find((p) => p.id === item.prokerId);
-            const canModify =
-              role === 'Admin' ||
-              (role === 'Pegawai' &&
-                item.employeeId === activeEmployee.id &&
-                item.status !== 'Terverifikasi');
+            const canPegawaiEdit =
+              isFillingOwn &&
+              item.employeeId === activeEmployee.id &&
+              item.status !== 'Terverifikasi';
 
             return (
               <div
@@ -624,7 +683,7 @@ export function ProkerLpjView({
                       </span>
                     )}
                     <StatusText status={item.status} />
-                    {isReviewer && (
+                    {isReviewingOthers && (
                       <button
                         type="button"
                         onClick={() => openReviewLpj(item)}
@@ -634,7 +693,7 @@ export function ProkerLpjView({
                         Verifikasi & Nilai LPJ
                       </button>
                     )}
-                    {canModify && (
+                    {canPegawaiEdit && (
                       <>
                         <button
                           type="button"
@@ -726,43 +785,18 @@ export function ProkerLpjView({
         </div>
       )}
 
-      {/* Modal Create / Edit Proker */}
+      {/* Modal Create / Edit Proker (Strictly Pegawai Self) */}
       <Modal
         isOpen={prokerModalOpen}
         onClose={() => setProkerModalOpen(false)}
         title={editingProker ? 'Edit Program Kerja' : 'Ajukan Program Kerja'}
-        subtitle={`Periode: ${periode}`}
+        subtitle={`Pelapor: ${activeEmployee.nama} · ${periode}`}
         size="xl"
       >
         <form
           onSubmit={(e) => handleSaveProker(e, 'Diajukan')}
           className="space-y-4"
         >
-          {role !== 'Pegawai' && (
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Pegawai Penanggung Jawab
-              </label>
-              <select
-                value={prokerForm.employeeId}
-                onChange={(e) =>
-                  setProkerForm({
-                    ...prokerForm,
-                    employeeId: e.target.value,
-                    kpiId: '',
-                  })
-                }
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-              >
-                {employees.map((emp) => (
-                  <option key={emp.id} value={emp.id}>
-                    {emp.nama} ({emp.jabatan})
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
@@ -782,7 +816,7 @@ export function ProkerLpjView({
 
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Keterkaitan KPI (Opsional)
+                Keterkaitan KPI Saya (Opsional)
               </label>
               <select
                 value={prokerForm.kpiId}
@@ -792,7 +826,7 @@ export function ProkerLpjView({
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
               >
                 <option value="">-- Tidak terhubung KPI spesifik --</option>
-                {employeeKpisForForm.map((k) => (
+                {myKpisForForm.map((k) => (
                   <option key={k.id} value={k.id}>
                     {k.kpi}
                   </option>
@@ -913,7 +947,7 @@ export function ProkerLpjView({
         </form>
       </Modal>
 
-      {/* Modal Create / Edit LPJ */}
+      {/* Modal Create / Edit LPJ (Strictly Pegawai Self) */}
       <Modal
         isOpen={lpjModalOpen}
         onClose={() => setLpjModalOpen(false)}
@@ -922,47 +956,22 @@ export function ProkerLpjView({
             ? 'Edit Laporan Pertanggungjawaban (LPJ)'
             : 'Buat Laporan Pertanggungjawaban (LPJ)'
         }
-        subtitle={`Periode: ${periode}`}
+        subtitle={`Pelapor: ${activeEmployee.nama} · ${periode}`}
         size="xl"
       >
         <form
           onSubmit={(e) => handleSaveLpj(e, 'Diajukan')}
           className="space-y-4"
         >
-          {role !== 'Pegawai' && (
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Pegawai Pelapor
-              </label>
-              <select
-                value={lpjForm.employeeId}
-                onChange={(e) =>
-                  setLpjForm({
-                    ...lpjForm,
-                    employeeId: e.target.value,
-                    prokerId: '',
-                  })
-                }
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
-              >
-                {employees.map((emp) => (
-                  <option key={emp.id} value={emp.id}>
-                    {emp.nama} ({emp.jabatan})
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Referensi Program Kerja (Opsional)
+                Referensi Program Kerja Saya (Opsional)
               </label>
               <select
                 value={lpjForm.prokerId}
                 onChange={(e) => {
-                  const chosen = employeeProkersForLpj.find(
+                  const chosen = myProkersForLpj.find(
                     (p) => p.id === e.target.value,
                   );
                   setLpjForm({
@@ -977,7 +986,7 @@ export function ProkerLpjView({
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
               >
                 <option value="">-- Kegiatan insidental / mandiri --</option>
-                {employeeProkersForLpj.map((p) => (
+                {myProkersForLpj.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.namaProgram} ({p.status})
                   </option>
@@ -1112,7 +1121,7 @@ export function ProkerLpjView({
         </form>
       </Modal>
 
-      {/* Review Proker Modal (Admin / Penilai) */}
+      {/* Review Proker Modal (Penilai Pegawai) */}
       <Modal
         isOpen={Boolean(reviewProkerTarget)}
         onClose={() => setReviewProkerTarget(null)}
@@ -1166,7 +1175,7 @@ export function ProkerLpjView({
         </form>
       </Modal>
 
-      {/* Review LPJ Modal (Admin / Penilai) */}
+      {/* Review LPJ Modal (Penilai Pegawai) */}
       <Modal
         isOpen={Boolean(reviewLpjTarget)}
         onClose={() => setReviewLpjTarget(null)}

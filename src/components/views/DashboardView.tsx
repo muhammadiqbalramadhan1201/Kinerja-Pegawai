@@ -4,6 +4,7 @@ import {
   FileCheck2,
   FolderKanban,
   Printer,
+  ShieldCheck,
   Users,
 } from 'lucide-react';
 import {
@@ -61,12 +62,22 @@ export function DashboardView({
     );
     const realizedCount = myKpis.filter((k) => k.realisasi.trim() !== '').length;
 
+    const subordinates = employees.filter((e) => e.id !== activeEmployee.id);
+    const pendingReviewProkers = periodProkers.filter(
+      (p) => p.employeeId !== activeEmployee.id && p.status === 'Diajukan',
+    );
+    const pendingReviewLpjs = periodLpjs.filter(
+      (l) => l.employeeId !== activeEmployee.id && l.status === 'Diajukan',
+    );
+
     return (
       <div className="space-y-6">
         <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div>
             <p className="text-xs font-medium text-teal-700">
-              Beranda Pegawai · {periode}
+              {activeEmployee.isPenilai
+                ? `Beranda Pegawai & Penilai Kinerja · ${periode}`
+                : `Beranda Pegawai · ${periode}`}
             </p>
             <h1 className="mt-1 text-2xl font-bold text-slate-900 tracking-tight">
               Ahlan wa Sahlan, {activeEmployee.nama}
@@ -74,23 +85,42 @@ export function DashboardView({
             <p className="mt-1 text-sm text-slate-500">
               NIY {activeEmployee.niy} · {activeEmployee.jabatan} ·{' '}
               {activeEmployee.jenisPegawai}
+              {activeEmployee.isPenilai && (
+                <span className="ml-2 inline-flex items-center gap-1 font-semibold text-teal-700">
+                  <ShieldCheck className="w-3.5 h-3.5" /> Penilai Kinerja
+                </span>
+              )}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3 shrink-0">
+            {activeEmployee.isPenilai && (
+              <button
+                type="button"
+                onClick={() => onNavigate('penilaian')}
+                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap"
+              >
+                <ClipboardCheck className="w-4 h-4" />
+                Nilai Kinerja Pegawai
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => onNavigate('kpi')}
+              onClick={() => onNavigate('proker_lpj')}
               className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap"
             >
-              Update Realisasi KPI
+              Isi Proker & LPJ
             </button>
             <button
               type="button"
               onClick={() => onNavigate('rapot', activeEmployee.id)}
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap"
+              className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+                activeEmployee.isPenilai
+                  ? 'text-slate-700 bg-white border border-slate-300 hover:bg-slate-50'
+                  : 'text-white bg-teal-700 hover:bg-teal-800'
+              }`}
             >
               <Printer className="w-4 h-4" />
-              Lihat Rapot Kinerja
+              Rapot Saya
             </button>
           </div>
         </div>
@@ -98,7 +128,7 @@ export function DashboardView({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="bg-white border border-slate-200 rounded-xl p-5">
             <p className="text-xs font-medium text-slate-500">
-              Nilai Akhir Sementara
+              Nilai Akhir Saya
             </p>
             <p className="mt-2 text-3xl font-bold text-slate-900 tabular-nums">
               {myMetrics.scoredCount > 0
@@ -130,20 +160,19 @@ export function DashboardView({
 
           <div className="bg-white border border-slate-200 rounded-xl p-5">
             <p className="text-xs font-medium text-slate-500">
-              Program Kerja (Proker)
+              Program Kerja Saya
             </p>
             <p className="mt-2 text-3xl font-bold text-slate-900 tabular-nums">
               {myProkers.length}
             </p>
             <p className="mt-1 text-xs text-slate-500 tabular-nums">
-              {myProkers.filter((p) => p.status === 'Disetujui').length} disetujui
+              {myProkers.filter((p) => p.status === 'Disetujui').length}{' '}
+              disetujui
             </p>
           </div>
 
           <div className="bg-white border border-slate-200 rounded-xl p-5">
-            <p className="text-xs font-medium text-slate-500">
-              Laporan Pertanggungjawaban
-            </p>
+            <p className="text-xs font-medium text-slate-500">LPJ Saya</p>
             <p className="mt-2 text-3xl font-bold text-slate-900 tabular-nums">
               {myLpjs.length}
             </p>
@@ -154,12 +183,95 @@ export function DashboardView({
           </div>
         </div>
 
+        {/* If this Pegawai is designated as Penilai, show their evaluation queue */}
+        {activeEmployee.isPenilai && (
+          <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  Tugas Penilaian Kinerja Pegawai (Amanah Penilai)
+                </h2>
+                <p className="text-xs text-slate-500">
+                  {pendingReviewProkers.length} Proker dan{' '}
+                  {pendingReviewLpjs.length} LPJ pegawai menunggu review Anda.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('penilaian')}
+                className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:text-teal-800 whitespace-nowrap"
+              >
+                Buka Meja Penilaian <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
+                    <th className="py-3 px-6">Pegawai yang Dinilai</th>
+                    <th className="py-3 px-4 text-right">Progres Skor KPI</th>
+                    <th className="py-3 px-4 text-right">Nilai Akhir</th>
+                    <th className="py-3 px-4">Status Rapot</th>
+                    <th className="py-3 px-6 text-right">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 text-sm">
+                  {subordinates.map((emp) => {
+                    const empKpis = periodKpis.filter(
+                      (k) => k.employeeId === emp.id,
+                    );
+                    const metrics = calculateEmployeeKpiMetrics(empKpis);
+                    const summary = summaries.find(
+                      (s) => s.employeeId === emp.id && s.periode === periode,
+                    );
+                    return (
+                      <tr key={emp.id} className="hover:bg-slate-50/70">
+                        <td className="py-3 px-6">
+                          <p className="font-medium text-slate-900">
+                            {emp.nama}
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            <span className="font-mono">{emp.niy}</span> ·{' '}
+                            {emp.jabatan}
+                          </p>
+                        </td>
+                        <td className="py-3 px-4 text-right tabular-nums text-xs text-slate-600">
+                          {metrics.scoredCount}/{metrics.totalCount} KPI
+                        </td>
+                        <td className="py-3 px-4 text-right font-semibold text-slate-900 tabular-nums">
+                          {metrics.scoredCount > 0
+                            ? metrics.totalNilaiAkhir.toFixed(2)
+                            : '-'}
+                        </td>
+                        <td className="py-3 px-4">
+                          <StatusText
+                            status={summary?.statusFinal ?? 'Draft'}
+                          />
+                        </td>
+                        <td className="py-3 px-6 text-right">
+                          <button
+                            type="button"
+                            onClick={() => onNavigate('penilaian', emp.id)}
+                            className="text-xs font-medium text-teal-700 hover:underline whitespace-nowrap"
+                          >
+                            Nilai Sekarang
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 bg-white border border-slate-200 rounded-xl overflow-hidden">
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
               <div>
                 <h2 className="text-base font-semibold text-slate-900">
-                  Daftar KPI & Tugas Anda
+                  Daftar KPI & Tugas Saya
                 </h2>
                 <p className="text-xs text-slate-500">
                   Ringkasan indikator kinerja pada {periode}
@@ -170,7 +282,7 @@ export function DashboardView({
                 onClick={() => onNavigate('kpi')}
                 className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:text-teal-800 whitespace-nowrap"
               >
-                Kelola KPI <ArrowRight className="w-3.5 h-3.5" />
+                Update Realisasi <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
             {myKpis.length === 0 ? (
@@ -225,7 +337,7 @@ export function DashboardView({
                 </div>
                 <div>
                   <p className="text-xs text-slate-500 mb-1">
-                    Rekomendasi / Catatan Pimpinan
+                    Rekomendasi / Catatan Penilai
                   </p>
                   <p className="text-sm text-slate-700 leading-relaxed">
                     {mySummary?.rekomendasi ||
@@ -240,7 +352,7 @@ export function DashboardView({
               className="mt-6 w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-teal-700 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100/70 transition-colors"
             >
               <FolderKanban className="w-4 h-4" />
-              Ajukan Proker / LPJ
+              Isi / Kelola Proker & LPJ Saya
             </button>
           </div>
         </div>
@@ -248,7 +360,7 @@ export function DashboardView({
     );
   }
 
-  // Admin & Penilai Dashboard
+  // Admin Dashboard
   const employeeStats = employees.map((emp) => {
     const empKpis = periodKpis.filter((k) => k.employeeId === emp.id);
     const metrics = calculateEmployeeKpiMetrics(empKpis);
@@ -275,12 +387,7 @@ export function DashboardView({
 
   const pendingProkers = periodProkers.filter((p) => p.status === 'Diajukan');
   const pendingLpjs = periodLpjs.filter((l) => l.status === 'Diajukan');
-  const unverifiedEmployees = employeeStats.filter(
-    (s) =>
-      s.metrics.totalCount > 0 &&
-      (s.metrics.scoredCount < s.metrics.totalCount ||
-        s.summary?.statusFinal !== 'Terverifikasi'),
-  );
+  const penilaiList = employees.filter((e) => e.isPenilai);
 
   return (
     <div className="space-y-6">
@@ -290,44 +397,28 @@ export function DashboardView({
             Ringkasan Kinerja Kelembagaan · {periode}
           </p>
           <h1 className="mt-1 text-2xl font-bold text-slate-900 tracking-tight">
-            {role === 'Admin'
-              ? "Panel Kendali SDM Ma'had An-Nama'"
-              : "Meja Evaluasi Kinerja Penilai"}
+            Panel Kendali Admin Ma'had An-Nama'
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            {role === 'Admin'
-              ? 'Kelola data pegawai, penugasan bobot KPI, pengawasan Proker & LPJ, dan cetak rapot resmi.'
-              : 'Tinjau realisasi KPI, verifikasi Program Kerja & LPJ, serta tetapkan nilai kinerja pegawai.'}
+            Kelola data pegawai, tunjuk pegawai sebagai Penilai, tugaskan bobot
+            KPI, serta pantau Proker, LPJ, dan Rapot Kinerja.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3 shrink-0">
-          {role === 'Admin' ? (
-            <>
-              <button
-                type="button"
-                onClick={() => onNavigate('pegawai')}
-                className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap"
-              >
-                Kelola Pegawai
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('kpi')}
-                className="px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap"
-              >
-                Tugaskan KPI
-              </button>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={() => onNavigate('penilaian')}
-              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap"
-            >
-              <ClipboardCheck className="w-4 h-4" />
-              Mulai Penilaian Kinerja
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => onNavigate('pegawai')}
+            className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap"
+          >
+            Kelola Pegawai & Penilai
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('kpi')}
+            className="px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap"
+          >
+            Tugaskan KPI
+          </button>
         </div>
       </div>
 
@@ -341,8 +432,7 @@ export function DashboardView({
             {employees.length}
           </p>
           <p className="mt-1 text-xs text-slate-500 tabular-nums">
-            {employees.filter((e) => e.statusPegawai === 'Tetap').length} Tetap ·{' '}
-            {employees.filter((e) => e.statusPegawai !== 'Tetap').length} Non-Tetap
+            {penilaiList.length} Pegawai ditunjuk sebagai Penilai
           </p>
         </div>
 
@@ -374,7 +464,7 @@ export function DashboardView({
 
         <div className="bg-white border border-slate-200 rounded-xl p-5">
           <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-medium">Proker Menunggu Review</span>
+            <span className="text-xs font-medium">Proker Diajukan Pegawai</span>
             <FolderKanban
               className="w-4 h-4 text-amber-600"
               aria-hidden="true"
@@ -390,7 +480,7 @@ export function DashboardView({
 
         <div className="bg-white border border-slate-200 rounded-xl p-5">
           <div className="flex items-center justify-between text-slate-500">
-            <span className="text-xs font-medium">LPJ Menunggu Verifikasi</span>
+            <span className="text-xs font-medium">LPJ Diajukan Pegawai</span>
             <FileCheck2
               className="w-4 h-4 text-amber-600"
               aria-hidden="true"
@@ -444,7 +534,14 @@ export function DashboardView({
                     className="hover:bg-slate-50/70 transition-colors"
                   >
                     <td className="py-3.5 px-6">
-                      <p className="font-medium text-slate-900">{emp.nama}</p>
+                      <p className="font-medium text-slate-900">
+                        {emp.nama}
+                        {emp.isPenilai && (
+                          <span className="ml-1.5 text-[11px] font-semibold text-teal-700">
+                            (Penilai)
+                          </span>
+                        )}
+                      </p>
                       <p className="text-xs text-slate-500">
                         <span className="font-mono">{emp.niy}</span> ·{' '}
                         {emp.jabatan}
@@ -481,22 +578,13 @@ export function DashboardView({
                       <StatusText status={summary?.statusFinal ?? 'Draft'} />
                     </td>
                     <td className="py-3.5 px-6 text-right">
-                      <div className="inline-flex items-center gap-3">
-                        <button
-                          type="button"
-                          onClick={() => onNavigate('penilaian', emp.id)}
-                          className="text-xs font-medium text-teal-700 hover:text-teal-900 whitespace-nowrap"
-                        >
-                          Nilai
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onNavigate('rapot', emp.id)}
-                          className="text-xs font-medium text-slate-600 hover:text-slate-900 whitespace-nowrap"
-                        >
-                          Rapot
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() => onNavigate('rapot', emp.id)}
+                        className="text-xs font-medium text-teal-700 hover:text-teal-900 whitespace-nowrap"
+                      >
+                        Lihat Rapot
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -508,16 +596,48 @@ export function DashboardView({
         <div className="bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col">
           <div className="px-6 py-4 border-b border-slate-200">
             <h2 className="text-base font-semibold text-slate-900">
-              Antrean Tindak Lanjut
+              Monitoring Penilai & Pengajuan
             </h2>
             <p className="text-xs text-slate-500">
-              Pengajuan Proker, LPJ, dan evaluasi yang perlu diselesaikan
+              Pejabat penilai aktif serta Proker & LPJ masuk dari pegawai
             </p>
           </div>
           <div className="p-6 space-y-5 flex-1">
             <div>
               <div className="flex items-center justify-between text-xs font-medium text-slate-500 mb-2">
-                <span>Proker & LPJ Diajukan</span>
+                <span>Pegawai Ditunjuk sebagai Penilai</span>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('pegawai')}
+                  className="text-teal-700 hover:underline"
+                >
+                  Atur
+                </button>
+              </div>
+              {penilaiList.length === 0 ? (
+                <p className="text-xs text-amber-700">
+                  Belum ada pegawai yang ditunjuk sebagai Penilai. Atur di menu
+                  Data Pegawai.
+                </p>
+              ) : (
+                <ul className="space-y-2">
+                  {penilaiList.map((p) => (
+                    <li
+                      key={p.id}
+                      className="flex items-center gap-2 text-xs text-slate-800"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5 text-teal-700 shrink-0" />
+                      <span className="font-medium">{p.nama}</span>
+                      <span className="text-slate-400">· {p.jabatan}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="pt-4 border-t border-slate-200">
+              <div className="flex items-center justify-between text-xs font-medium text-slate-500 mb-2">
+                <span>Proker & LPJ Diajukan Pegawai</span>
                 <span className="tabular-nums">
                   {pendingProkers.length + pendingLpjs.length} item
                 </span>
@@ -548,7 +668,7 @@ export function DashboardView({
                           onClick={() => onNavigate('proker_lpj')}
                           className="text-xs font-medium text-teal-700 hover:underline shrink-0"
                         >
-                          Tinjau
+                          Pantau
                         </button>
                       </li>
                     );
@@ -573,49 +693,11 @@ export function DashboardView({
                           onClick={() => onNavigate('proker_lpj')}
                           className="text-xs font-medium text-teal-700 hover:underline shrink-0"
                         >
-                          Verifikasi
+                          Pantau
                         </button>
                       </li>
                     );
                   })}
-                </ul>
-              )}
-            </div>
-
-            <div className="pt-4 border-t border-slate-200">
-              <div className="flex items-center justify-between text-xs font-medium text-slate-500 mb-2">
-                <span>Evaluasi Belum Final</span>
-                <span className="tabular-nums">
-                  {unverifiedEmployees.length} pegawai
-                </span>
-              </div>
-              {unverifiedEmployees.length === 0 ? (
-                <p className="text-xs text-emerald-700">
-                  Seluruh pegawai pada periode ini telah dinilai dan
-                  terverifikasi.
-                </p>
-              ) : (
-                <ul className="space-y-2">
-                  {unverifiedEmployees.map(({ emp, metrics }) => (
-                    <li
-                      key={emp.id}
-                      className="flex items-center justify-between gap-2 text-xs"
-                    >
-                      <span className="text-slate-700 truncate">
-                        {emp.nama}{' '}
-                        <span className="text-slate-400 tabular-nums">
-                          ({metrics.scoredCount}/{metrics.totalCount} KPI)
-                        </span>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => onNavigate('penilaian', emp.id)}
-                        className="font-medium text-teal-700 hover:underline shrink-0"
-                      >
-                        Nilai
-                      </button>
-                    </li>
-                  ))}
                 </ul>
               )}
             </div>

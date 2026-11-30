@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Pencil, Plus, Search, Trash2, UserCheck } from 'lucide-react';
+import { Pencil, Plus, Search, ShieldCheck, Trash2, UserCheck } from 'lucide-react';
 import {
   Employee,
   JenisPegawai,
@@ -34,6 +34,7 @@ const EMPTY_FORM: Omit<Employee, 'id'> = {
   jenisPegawai: 'Guru / Asatidz',
   niy: '',
   jabatan: '',
+  isPenilai: false,
 };
 
 export function PegawaiView({
@@ -72,12 +73,12 @@ export function PegawaiView({
     });
   }, [employees, search, filterStatus, filterJenis]);
 
-  // Pegawai role sees personal profile view cleanly
+  // Pegawai role sees personal profile view
   if (role === 'Pegawai') {
     return (
       <div className="space-y-6">
         <div className="bg-white border border-slate-200 rounded-xl p-6">
-          <div className="flex items-start justify-between gap-4 pb-6 border-b border-slate-200">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-6 border-b border-slate-200">
             <div>
               <p className="text-xs font-medium text-teal-700">
                 Profil Kepegawaian Ma'had An-Nama'
@@ -89,9 +90,17 @@ export function PegawaiView({
                 {activeEmployee.jabatan} · {activeEmployee.jenisPegawai}
               </p>
             </div>
-            <div className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
-              <UserCheck className="w-4 h-4" />
-              <span>Pegawai {activeEmployee.statusPegawai}</span>
+            <div className="flex flex-col sm:items-end gap-1.5">
+              <div className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
+                <UserCheck className="w-4 h-4" />
+                <span>Pegawai {activeEmployee.statusPegawai}</span>
+              </div>
+              {activeEmployee.isPenilai && (
+                <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-teal-800">
+                  <ShieldCheck className="w-4 h-4" />
+                  <span>Ditunjuk sebagai Penilai Kinerja</span>
+                </div>
+              )}
             </div>
           </div>
 
@@ -168,6 +177,7 @@ export function PegawaiView({
       jenisPegawai: emp.jenisPegawai,
       niy: emp.niy,
       jabatan: emp.jabatan,
+      isPenilai: emp.isPenilai,
     });
     setFormError('');
     setIsModalOpen(true);
@@ -207,7 +217,7 @@ export function PegawaiView({
     setIsModalOpen(false);
   };
 
-  const isAdmin = role === 'Admin';
+  const penilaiCount = employees.filter((e) => e.isPenilai).length;
 
   return (
     <div className="space-y-6">
@@ -217,21 +227,18 @@ export function PegawaiView({
             Data Pegawai Ma'had An-Nama'
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            {isAdmin
-              ? 'Kelola data induk seluruh asatidz, musyrif, dan tenaga kependidikan yayasan.'
-              : 'Direktori data induk pegawai untuk referensi penilaian kinerja.'}
+            Kelola data induk pegawai serta tunjuk pegawai yang diberi amanah
+            sebagai Penilai Kinerja ({penilaiCount} Penilai aktif).
           </p>
         </div>
-        {isAdmin && (
-          <button
-            type="button"
-            onClick={openCreateModal}
-            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            Tambah Pegawai
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={openCreateModal}
+          className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap shrink-0"
+        >
+          <Plus className="w-4 h-4" />
+          Tambah Pegawai
+        </button>
       </div>
 
       {/* Filter & Search Bar */}
@@ -298,8 +305,9 @@ export function PegawaiView({
                   <th className="py-3 px-4">Tempat, Tanggal Lahir</th>
                   <th className="py-3 px-4">Jabatan & Jenis</th>
                   <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4">Amanah Penilai</th>
                   <th className="py-3 px-4">Alamat</th>
-                  {isAdmin && <th className="py-3 px-5 text-right">Aksi</th>}
+                  <th className="py-3 px-5 text-right">Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
@@ -339,32 +347,51 @@ export function PegawaiView({
                         {emp.statusPegawai}
                       </span>
                     </td>
-                    <td className="py-3.5 px-4 text-xs text-slate-600 max-w-[240px]">
+                    <td className="py-3.5 px-4 whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateEmployee(emp.id, {
+                            isPenilai: !emp.isPenilai,
+                          })
+                        }
+                        title="Klik untuk mengubah hak akses Penilai pegawai ini"
+                        className={`inline-flex items-center gap-1.5 text-xs font-medium transition-colors ${
+                          emp.isPenilai
+                            ? 'text-teal-700 hover:text-teal-900'
+                            : 'text-slate-400 hover:text-slate-700'
+                        }`}
+                      >
+                        <ShieldCheck className="w-4 h-4 shrink-0" />
+                        <span>
+                          {emp.isPenilai ? 'Penilai Aktif' : 'Pegawai Biasa'}
+                        </span>
+                      </button>
+                    </td>
+                    <td className="py-3.5 px-4 text-xs text-slate-600 max-w-[220px]">
                       {emp.alamat}
                     </td>
-                    {isAdmin && (
-                      <td className="py-3.5 px-5 text-right whitespace-nowrap">
-                        <div className="inline-flex items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(emp)}
-                            title="Edit data pegawai"
-                            className="p-1.5 text-slate-500 hover:text-teal-700 hover:bg-teal-50 rounded-md transition-colors"
-                          >
-                            <Pencil className="w-4 h-4" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeleteTarget(emp)}
-                            title="Hapus data pegawai"
-                            disabled={employees.length <= 1}
-                            className="p-1.5 text-slate-500 hover:text-rose-700 hover:bg-rose-50 rounded-md transition-colors disabled:opacity-30 disabled:pointer-events-none"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
-                        </div>
-                      </td>
-                    )}
+                    <td className="py-3.5 px-5 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(emp)}
+                          title="Edit data pegawai"
+                          className="p-1.5 text-slate-500 hover:text-teal-700 hover:bg-teal-50 rounded-md transition-colors"
+                        >
+                          <Pencil className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeleteTarget(emp)}
+                          title="Hapus data pegawai"
+                          disabled={employees.length <= 1}
+                          className="p-1.5 text-slate-500 hover:text-rose-700 hover:bg-rose-50 rounded-md transition-colors disabled:opacity-30 disabled:pointer-events-none"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -503,6 +530,28 @@ export function PegawaiView({
                   </option>
                 ))}
               </select>
+            </div>
+
+            <div className="flex items-end pb-1">
+              <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={form.isPenilai}
+                  onChange={(e) =>
+                    setForm({ ...form, isPenilai: e.target.checked })
+                  }
+                  className="mt-0.5 w-4 h-4 accent-teal-700 rounded border-slate-300"
+                />
+                <div>
+                  <span className="block text-xs font-semibold text-slate-800">
+                    Tunjuk sebagai Penilai Kinerja
+                  </span>
+                  <span className="block text-[11px] text-slate-500">
+                    Pegawai ini dapat menilai KPI dan meninjau Proker/LPJ
+                    pegawai lain saat login sebagai Pegawai.
+                  </span>
+                </div>
+              </label>
             </div>
           </div>
 

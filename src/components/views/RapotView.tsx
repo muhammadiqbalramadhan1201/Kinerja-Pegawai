@@ -40,6 +40,9 @@ export function RapotView({
   prokers,
   lpjs,
 }: RapotViewProps) {
+  const canSelectAnyEmployee =
+    role === 'Admin' || (role === 'Pegawai' && activeEmployee.isPenilai);
+
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>(
     initialSelectedEmployeeId || employees[1]?.id || employees[0]?.id || '',
   );
@@ -53,10 +56,9 @@ export function RapotView({
     }
   }, [initialSelectedEmployeeId, employees]);
 
-  const targetEmployee =
-    role === 'Pegawai'
-      ? activeEmployee
-      : (employees.find((e) => e.id === selectedEmployeeId) ?? activeEmployee);
+  const targetEmployee = !canSelectAnyEmployee
+    ? activeEmployee
+    : (employees.find((e) => e.id === selectedEmployeeId) ?? activeEmployee);
 
   const empKpis = useMemo(
     () =>
@@ -97,7 +99,7 @@ export function RapotView({
       {/* Toolbar (hidden on print) */}
       <div className="no-print flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white border border-slate-200 rounded-xl p-4">
         <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-1">
-          {role !== 'Pegawai' ? (
+          {canSelectAnyEmployee ? (
             <>
               <label
                 htmlFor="rapot-emp-select"
@@ -426,7 +428,7 @@ export function RapotView({
               )}
             </p>
             <p className="text-slate-600">
-              {summary?.jabatanPenilai || "Mudir Ma'had An-Nama'"},
+              {summary?.jabatanPenilai || "Mudir Ma'had An-Nama'"}
             </p>
             <div className="h-16" />
             <p className="font-semibold text-slate-900 underline underline-offset-4">

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, FileText, FolderKanban, Printer } from 'lucide-react';
 import {
   Employee,
@@ -7,7 +7,6 @@ import {
   LpjItem,
   PenilaianStatus,
   ProkerItem,
-  UserRole,
 } from '../../types';
 import {
   calculateEmployeeKpiMetrics,
@@ -17,7 +16,7 @@ import {
 import { StatusText } from '../ui/StatusText';
 
 interface PenilaianViewProps {
-  role: UserRole;
+  activeEmployee: Employee;
   periode: string;
   employees: Employee[];
   initialSelectedEmployeeId?: string;
@@ -35,7 +34,7 @@ interface PenilaianViewProps {
 }
 
 export function PenilaianView({
-  role,
+  activeEmployee,
   periode,
   employees,
   initialSelectedEmployeeId,
@@ -47,8 +46,15 @@ export function PenilaianView({
   onUpsertSummary,
   onOpenRapot,
 }: PenilaianViewProps) {
+  const evaluableEmployees = useMemo(() => {
+    const others = employees.filter((e) => e.id !== activeEmployee.id);
+    return others.length > 0 ? others : employees;
+  }, [employees, activeEmployee.id]);
+
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>(
-    initialSelectedEmployeeId || employees[1]?.id || employees[0]?.id || '',
+    initialSelectedEmployeeId && initialSelectedEmployeeId !== activeEmployee.id
+      ? initialSelectedEmployeeId
+      : evaluableEmployees[0]?.id ?? '',
   );
   const [inspectTab, setInspectTab] = useState<'kpi' | 'proker_lpj'>('kpi');
   const [saveNotice, setSaveNotice] = useState<string>('');
@@ -56,14 +62,20 @@ export function PenilaianView({
   useEffect(() => {
     if (
       initialSelectedEmployeeId &&
-      employees.some((e) => e.id === initialSelectedEmployeeId)
+      evaluableEmployees.some((e) => e.id === initialSelectedEmployeeId)
     ) {
       setSelectedEmployeeId(initialSelectedEmployeeId);
+    } else if (
+      !evaluableEmployees.some((e) => e.id === selectedEmployeeId) &&
+      evaluableEmployees[0]
+    ) {
+      setSelectedEmployeeId(evaluableEmployees[0].id);
     }
-  }, [initialSelectedEmployeeId, employees]);
+  }, [initialSelectedEmployeeId, evaluableEmployees, selectedEmployeeId]);
 
   const effectiveEmployee =
-    employees.find((e) => e.id === selectedEmployeeId) ?? employees[0];
+    evaluableEmployees.find((e) => e.id === selectedEmployeeId) ??
+    evaluableEmployees[0];
 
   const empKpis = useMemo(
     () =>
@@ -97,22 +109,26 @@ export function PenilaianView({
   );
 
   const [rekomendasi, setRekomendasi] = useState('');
-  const [namaPenilai, setNamaPenilai] = useState(
-    'Ust. Ahmad Fauzan, Lc., M.Pd.',
-  );
-  const [jabatanPenilai, setJabatanPenilai] = useState("Mudir Ma'had");
+  const [namaPenilai, setNamaPenilai] = useState(activeEmployee.nama);
+  const [jabatanPenilai, setJabatanPenilai] = useState(activeEmployee.jabatan);
   const [statusFinal, setStatusFinal] = useState<PenilaianStatus>('Draft');
 
   useEffect(() => {
     setRekomendasi(summary?.rekomendasi ?? '');
-    setNamaPenilai(summary?.namaPenilai ?? 'Ust. Ahmad Fauzan, Lc., M.Pd.');
-    setJabatanPenilai(summary?.jabatanPenilai ?? "Mudir Ma'had");
+    setNamaPenilai(summary?.namaPenilai ?? activeEmployee.nama);
+    setJabatanPenilai(summary?.jabatanPenilai ?? activeEmployee.jabatan);
     setStatusFinal(summary?.statusFinal ?? 'Draft');
     setSaveNotice('');
-  }, [effectiveEmployee?.id, periode, summary]);
+  }, [
+    effectiveEmployee?.id,
+    periode,
+    summary,
+    activeEmployee.nama,
+    activeEmployee.jabatan,
+  ]);
 
   const metrics = calculateEmployeeKpiMetrics(empKpis);
-  const canEditScores = role === 'Penilai' || role === 'Admin';
+  const canEditScores = activeEmployee.isPenilai;
 
   const handleSaveSummary = (finalStatus: PenilaianStatus) => {
     if (!effectiveEmployee) return;
@@ -132,8 +148,8 @@ export function PenilaianView({
 
     onUpsertSummary(effectiveEmployee.id, periode, {
       rekomendasi: rekomendasi.trim(),
-      namaPenilai: namaPenilai.trim() || 'Ust. Ahmad Fauzan, Lc., M.Pd.',
-      jabatanPenilai: jabatanPenilai.trim() || "Mudir Ma'had",
+      namaPenilai: namaPenilai.trim() || activeEmployee.nama,
+      jabatanPenilai: jabatanPenilai.trim() || activeEmployee.jabatan,
       statusFinal: finalStatus,
       tanggalFinalisasi: new Date().toISOString().slice(0, 10),
     });
@@ -162,8 +178,8 @@ export function PenilaianView({
             Penilaian Kinerja Pegawai
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Evaluasi capaian KPI, tinjau realisasi Proker/LPJ, dan tetapkan
-            nilai akhir · {periode}
+            Penilai: <strong className="text-slate-700">{activeEmployee.nama}</strong>{' '}
+            ({activeEmployee.jabatan}) · {periode}
           </p>
         </div>
         <button
@@ -191,7 +207,7 @@ export function PenilaianView({
             onChange={(e) => setSelectedEmployeeId(e.target.value)}
             className="w-full px-3 py-2.5 text-sm font-medium text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:border-teal-600"
           >
-            {employees.map((emp) => {
+            {evaluableEmployees.map((emp) => {
               const eKpis = kpis.filter(
                 (k) => k.employeeId === emp.id && k.periode === periode,
               );
