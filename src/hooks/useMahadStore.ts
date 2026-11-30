@@ -7,6 +7,7 @@ import {
   LpjItem,
   MahadDatabase,
   ProkerItem,
+  RabItem,
 } from '../types';
 import { generateId } from '../utils/calculations';
 
@@ -22,18 +23,29 @@ function loadDatabase(): MahadDatabase {
     }
     return {
       employees: (parsed.employees ?? INITIAL_MAHAD_DATA.employees).map(
-        (emp) => ({
-          ...emp,
-          isPenilai:
-            typeof emp.isPenilai === 'boolean'
-              ? emp.isPenilai
-              : emp.id === 'emp-1',
-        }),
+        (emp) => {
+          const seedMatch = INITIAL_MAHAD_DATA.employees.find(
+            (s) => s.id === emp.id,
+          );
+          return {
+            ...emp,
+            isPenilai:
+              typeof emp.isPenilai === 'boolean'
+                ? emp.isPenilai
+                : emp.id === 'emp-1',
+            username:
+              emp.username ||
+              seedMatch?.username ||
+              emp.niy.toLowerCase().replace(/[^a-z0-9]/g, ''),
+            password: emp.password || seedMatch?.password || '123456',
+          };
+        },
       ),
       kpis: parsed.kpis ?? INITIAL_MAHAD_DATA.kpis,
       summaries: parsed.summaries ?? INITIAL_MAHAD_DATA.summaries,
       prokers: parsed.prokers ?? INITIAL_MAHAD_DATA.prokers,
       lpjs: parsed.lpjs ?? INITIAL_MAHAD_DATA.lpjs,
+      rabs: parsed.rabs ?? INITIAL_MAHAD_DATA.rabs,
     };
   } catch {
     return INITIAL_MAHAD_DATA;
@@ -81,6 +93,7 @@ export function useMahadStore() {
       summaries: prev.summaries.filter((s) => s.employeeId !== id),
       prokers: prev.prokers.filter((p) => p.employeeId !== id),
       lpjs: prev.lpjs.filter((l) => l.employeeId !== id),
+      rabs: prev.rabs.filter((r) => r.employeeId !== id),
     }));
   };
 
@@ -237,6 +250,37 @@ export function useMahadStore() {
     }));
   };
 
+  // RAB CRUD
+  const addRab = (data: Omit<RabItem, 'id' | 'updatedAt'>) => {
+    const newItem: RabItem = {
+      ...data,
+      id: generateId('rab'),
+      updatedAt: new Date().toISOString().slice(0, 10),
+    };
+    setDb((prev) => ({
+      ...prev,
+      rabs: [newItem, ...prev.rabs],
+    }));
+  };
+
+  const updateRab = (id: string, data: Partial<Omit<RabItem, 'id'>>) => {
+    setDb((prev) => ({
+      ...prev,
+      rabs: prev.rabs.map((r) =>
+        r.id === id
+          ? { ...r, ...data, updatedAt: new Date().toISOString().slice(0, 10) }
+          : r,
+      ),
+    }));
+  };
+
+  const deleteRab = (id: string) => {
+    setDb((prev) => ({
+      ...prev,
+      rabs: prev.rabs.filter((r) => r.id !== id),
+    }));
+  };
+
   return {
     db,
     resetToDefault,
@@ -253,5 +297,8 @@ export function useMahadStore() {
     addLpj,
     updateLpj,
     deleteLpj,
+    addRab,
+    updateRab,
+    deleteRab,
   };
 }

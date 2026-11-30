@@ -39,6 +39,10 @@ export function StatusText({ status, className = '' }: StatusTextProps) {
       colorClass = 'text-amber-700';
       Icon = AlertCircle;
       break;
+    case 'Ditolak':
+      colorClass = 'text-rose-700';
+      Icon = AlertCircle;
+      break;
     case 'Draft':
     default:
       colorClass = 'text-slate-500';

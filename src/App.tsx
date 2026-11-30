@@ -1,32 +1,55 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Award,
   ClipboardCheck,
   FolderKanban,
   LayoutDashboard,
   ListChecks,
-  LogIn,
+  LogOut,
   Menu,
   RotateCcw,
-  ShieldCheck,
-  UserCheck,
   Users,
+  Wallet,
   X,
 } from 'lucide-react';
 import { ConfirmDialog } from './components/ui/ConfirmDialog';
 import { MahadLogo } from './components/ui/MahadLogo';
-import { Modal } from './components/ui/Modal';
 import { DashboardView } from './components/views/DashboardView';
 import { KpiView } from './components/views/KpiView';
+import { LoginView } from './components/views/LoginView';
 import { PegawaiView } from './components/views/PegawaiView';
 import { PenilaianView } from './components/views/PenilaianView';
 import { ProkerLpjView } from './components/views/ProkerLpjView';
+import { RabView } from './components/views/RabView';
 import { RapotView } from './components/views/RapotView';
 import { useMahadStore } from './hooks/useMahadStore';
 import { NavSection, UserRole } from './types';
 import { PERIODES } from './utils/calculations';
 
-const LOGIN_MODES: UserRole[] = ['Admin', 'Pegawai'];
+const SESSION_STORAGE_KEY = 'mahad_annama_session_v1';
+const ADMIN_CREDENTIALS = {
+  username: 'admin',
+  password: 'admin123',
+};
+
+interface AuthSession {
+  role: UserRole;
+  employeeId?: string;
+}
+
+function loadSession(): AuthSession | null {
+  try {
+    const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as AuthSession;
+    if (parsed.role === 'Admin' || parsed.role === 'Pegawai') {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
 
 export default function App() {
   const {
@@ -45,11 +68,13 @@ export default function App() {
     addLpj,
     updateLpj,
     deleteLpj,
+    addRab,
+    updateRab,
+    deleteRab,
   } = useMahadStore();
 
-  const [role, setRole] = useState<UserRole>('Admin');
-  const [activeEmployeeId, setActiveEmployeeId] = useState<string>(
-    db.employees[0]?.id ?? '',
+  const [session, setSession] = useState<AuthSession | null>(() =>
+    loadSession(),
   );
   const [activeSection, setActiveSection] = useState<NavSection>('dashboard');
   const [focusedEmployeeId, setFocusedEmployeeId] = useState<
@@ -58,13 +83,30 @@ export default function App() {
   const [periode, setPeriode] = useState<string>(PERIODES[0]);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
-  const [loginModalOpen, setLoginModalOpen] = useState(false);
 
-  const activeEmployee = useMemo(
-    () =>
-      db.employees.find((e) => e.id === activeEmployeeId) ?? db.employees[0],
-    [db.employees, activeEmployeeId],
-  );
+  useEffect(() => {
+    try {
+      if (session) {
+        localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+      } else {
+        localStorage.removeItem(SESSION_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage errors cleanly
+    }
+  }, [session]);
+
+  const role: UserRole = session?.role ?? 'Pegawai';
+
+  const activeEmployee = useMemo(() => {
+    if (session?.employeeId) {
+      return (
+        db.employees.find((e) => e.id === session.employeeId) ??
+        db.employees[0]
+      );
+    }
+    return db.employees[0];
+  }, [db.employees, session?.employeeId]);
 
   const isPenilaiActive =
     role === 'Pegawai' && Boolean(activeEmployee?.isPenilai);
@@ -94,6 +136,11 @@ export default function App() {
             : 'Program Kerja & LPJ',
         icon: FolderKanban,
       },
+      {
+        id: 'rab',
+        label: role === 'Admin' ? 'RAB Pegawai' : 'RAB Saya',
+        icon: Wallet,
+      },
     ];
 
     if (isPenilaiActive) {
@@ -113,27 +160,17 @@ export default function App() {
     return items;
   }, [role, isPenilaiActive]);
 
-  const handleLoginModeChange = (nextRole: UserRole, empId?: string) => {
-    setRole(nextRole);
-    if (empId) {
-      setActiveEmployeeId(empId);
-    }
-    const targetEmp =
-      db.employees.find((e) => e.id === (empId ?? activeEmployeeId)) ??
-      db.employees[0];
-    const nextIsPenilai =
-      nextRole === 'Pegawai' && Boolean(targetEmp?.isPenilai);
-    if (activeSection === 'penilaian' && !nextIsPenilai) {
-      setActiveSection('dashboard');
-    }
+  const handleLoginSuccess = (nextRole: UserRole, employeeId?: string) => {
+    setSession({ role: nextRole, employeeId });
+    setActiveSection('dashboard');
+    setFocusedEmployeeId(undefined);
   };
 
-  const handleEmployeeSwitch = (empId: string) => {
-    setActiveEmployeeId(empId);
-    const chosen = db.employees.find((e) => e.id === empId);
-    if (activeSection === 'penilaian' && !chosen?.isPenilai) {
-      setActiveSection('dashboard');
-    }
+  const handleLogout = () => {
+    setSession(null);
+    setActiveSection('dashboard');
+    setFocusedEmployeeId(undefined);
+    setMobileMenuOpen(false);
   };
 
   const handleNavigate = (section: NavSection, employeeId?: string) => {
@@ -147,6 +184,16 @@ export default function App() {
     }
     setMobileMenuOpen(false);
   };
+
+  if (!session) {
+    return (
+      <LoginView
+        employees={db.employees}
+        adminCredentials={ADMIN_CREDENTIALS}
+        onLoginSuccess={handleLoginSuccess}
+      />
+    );
+  }
 
   const currentNavLabel =
     navItems.find((n) => n.id === activeSection)?.label ?? 'Dashboard';
@@ -189,12 +236,17 @@ export default function App() {
           {/* Active Session Summary inside Sidebar */}
           <div className="px-4 py-3 border-b border-slate-100 bg-slate-50/70">
             <p className="text-[11px] font-medium text-slate-500">
-              Sesi Login Aktif
+              Login Aktif
             </p>
             {role === 'Admin' ? (
-              <p className="mt-0.5 text-xs font-semibold text-slate-900">
-                Administrator Lembaga
-              </p>
+              <div>
+                <p className="mt-0.5 text-xs font-semibold text-slate-900">
+                  Administrator Lembaga
+                </p>
+                <p className="text-[11px] font-mono text-slate-500">
+                  @{ADMIN_CREDENTIALS.username}
+                </p>
+              </div>
             ) : (
               <div className="mt-0.5">
                 <p className="text-xs font-semibold text-slate-900 truncate">
@@ -237,7 +289,7 @@ export default function App() {
           </nav>
         </div>
 
-        {/* Sidebar Bottom Controls: Periode, Login Modal, Reset */}
+        {/* Sidebar Bottom Controls */}
         <div className="p-4 border-t border-slate-200 space-y-2.5">
           <div>
             <label
@@ -262,27 +314,29 @@ export default function App() {
 
           <button
             type="button"
-            onClick={() => setLoginModalOpen(true)}
-            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-teal-800 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100/70 transition-colors"
+            onClick={handleLogout}
+            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-lg hover:bg-rose-100/70 transition-colors"
           >
-            <LogIn className="w-3.5 h-3.5" />
-            Ganti Akun / Login
+            <LogOut className="w-3.5 h-3.5" />
+            Keluar / Ganti Akun
           </button>
 
-          <button
-            type="button"
-            onClick={() => setResetConfirmOpen(true)}
-            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 hover:text-slate-900 transition-colors"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            Reset Data Contoh
-          </button>
+          {role === 'Admin' && (
+            <button
+              type="button"
+              onClick={() => setResetConfirmOpen(true)}
+              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 hover:text-slate-900 transition-colors"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              Reset Data Contoh
+            </button>
+          )}
         </div>
       </aside>
 
       {/* Main Content Wrapper */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Top Bar with Breadcrumb & 2-Way Login Switcher */}
+        {/* Top Bar with Breadcrumb & Authenticated Account Info */}
         <header className="no-print sticky top-0 z-30 h-16 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -304,43 +358,27 @@ export default function App() {
             </div>
           </div>
 
-          {/* 2-Way Login Mode Switcher + Pegawai Account Picker */}
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            <div
-              className="flex items-center p-0.5 bg-slate-100 border border-slate-200 rounded-lg"
-              role="group"
-              aria-label="Cara Login: Admin atau Pegawai"
-            >
-              {LOGIN_MODES.map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => handleLoginModeChange(mode)}
-                  className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
-                    role === mode
-                      ? 'bg-teal-700 text-white shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Login {mode}
-                </button>
-              ))}
+          <div className="flex items-center gap-3 shrink-0">
+            <div className="text-right hidden sm:block">
+              <p className="text-xs font-semibold text-slate-900">
+                {role === 'Admin' ? 'Administrator' : activeEmployee?.nama}
+              </p>
+              <p className="text-[11px] text-slate-500">
+                {role === 'Admin'
+                  ? 'Hak Akses Admin'
+                  : activeEmployee?.isPenilai
+                    ? 'Pegawai · Penilai Kinerja'
+                    : `Pegawai · ${activeEmployee?.jabatan}`}
+              </p>
             </div>
-
-            {role === 'Pegawai' && activeEmployee && (
-              <select
-                aria-label="Pilih Akun Pegawai"
-                value={activeEmployee.id}
-                onChange={(e) => handleEmployeeSwitch(e.target.value)}
-                className="max-w-[180px] sm:max-w-[260px] px-2.5 py-1.5 text-xs font-medium text-slate-800 bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600 truncate"
-              >
-                {db.employees.map((emp) => (
-                  <option key={emp.id} value={emp.id}>
-                    {emp.nama} {emp.isPenilai ? '[Penilai]' : `(${emp.jabatan})`}
-                  </option>
-                ))}
-              </select>
-            )}
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              Keluar
+            </button>
           </div>
         </header>
 
@@ -405,6 +443,20 @@ export default function App() {
             />
           )}
 
+          {activeSection === 'rab' && activeEmployee && (
+            <RabView
+              role={role}
+              activeEmployee={activeEmployee}
+              periode={periode}
+              employees={db.employees}
+              prokers={db.prokers}
+              rabs={db.rabs}
+              onAddRab={addRab}
+              onUpdateRab={updateRab}
+              onDeleteRab={deleteRab}
+            />
+          )}
+
           {activeSection === 'penilaian' && isPenilaiActive && activeEmployee && (
             <PenilaianView
               activeEmployee={activeEmployee}
@@ -437,112 +489,11 @@ export default function App() {
         </main>
       </div>
 
-      {/* 2-Mode Login Modal */}
-      <Modal
-        isOpen={loginModalOpen}
-        onClose={() => setLoginModalOpen(false)}
-        title="Pilih Cara Login"
-        subtitle="Aplikasi Kinerja Ma'had An-Nama' menyediakan 2 jalur login: Admin dan Pegawai."
-        size="lg"
-      >
-        <div className="space-y-4">
-          <button
-            type="button"
-            onClick={() => {
-              handleLoginModeChange('Admin');
-              setActiveSection('dashboard');
-              setLoginModalOpen(false);
-            }}
-            className={`w-full text-left p-4 border rounded-xl transition-colors flex items-start gap-3 ${
-              role === 'Admin'
-                ? 'border-teal-600 bg-teal-50/50'
-                : 'border-slate-200 hover:border-slate-300 bg-white'
-            }`}
-          >
-            <div className="p-2 rounded-lg bg-teal-700 text-white shrink-0">
-              <UserCheck className="w-5 h-5" />
-            </div>
-            <div>
-              <p className="text-sm font-semibold text-slate-900">
-                1. Login sebagai Admin
-              </p>
-              <p className="mt-0.5 text-xs text-slate-600">
-                Mengelola data pegawai, menunjuk pegawai sebagai Penilai,
-                menugaskan KPI, serta memantau Proker, LPJ, dan Rapot Kinerja.
-              </p>
-            </div>
-          </button>
-
-          <div className="p-4 border border-slate-200 rounded-xl space-y-3 bg-white">
-            <div className="flex items-start gap-3">
-              <div className="p-2 rounded-lg bg-slate-800 text-white shrink-0">
-                <Users className="w-5 h-5" />
-              </div>
-              <div>
-                <p className="text-sm font-semibold text-slate-900">
-                  2. Login sebagai Pegawai
-                </p>
-                <p className="mt-0.5 text-xs text-slate-600">
-                  Mengisi realisasi KPI, membuat & mengajukan Program Kerja
-                  (Proker) serta LPJ. Pegawai yang ditunjuk sebagai{' '}
-                  <strong>Penilai</strong> juga dapat menilai pegawai lain.
-                </p>
-              </div>
-            </div>
-
-            <div className="pt-2 border-t border-slate-100 divide-y divide-slate-100">
-              {db.employees.map((emp) => {
-                const isSelected =
-                  role === 'Pegawai' && activeEmployee?.id === emp.id;
-                return (
-                  <button
-                    key={emp.id}
-                    type="button"
-                    onClick={() => {
-                      handleLoginModeChange('Pegawai', emp.id);
-                      setActiveSection('dashboard');
-                      setLoginModalOpen(false);
-                    }}
-                    className={`w-full py-2.5 px-3 flex items-center justify-between gap-3 text-left rounded-lg transition-colors ${
-                      isSelected
-                        ? 'bg-teal-50 text-teal-900'
-                        : 'hover:bg-slate-50'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-slate-900 truncate">
-                        {emp.nama}
-                      </p>
-                      <p className="text-xs text-slate-500">
-                        <span className="font-mono">{emp.niy}</span> ·{' '}
-                        {emp.jabatan}
-                      </p>
-                    </div>
-                    {emp.isPenilai ? (
-                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 shrink-0">
-                        <ShieldCheck className="w-3.5 h-3.5" />
-                        Penilai
-                      </span>
-                    ) : (
-                      <span className="text-xs text-slate-400 shrink-0">
-                        Pegawai
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      </Modal>
-
       <ConfirmDialog
         isOpen={resetConfirmOpen}
         onClose={() => setResetConfirmOpen(false)}
         onConfirm={() => {
           resetToDefault();
-          setRole('Admin');
-          setActiveEmployeeId('emp-1');
           setFocusedEmployeeId(undefined);
           setActiveSection('dashboard');
         }}

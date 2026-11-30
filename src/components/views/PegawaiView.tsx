@@ -35,6 +35,8 @@ const EMPTY_FORM: Omit<Employee, 'id'> = {
   niy: '',
   jabatan: '',
   isPenilai: false,
+  username: '',
+  password: '',
 };
 
 export function PegawaiView({
@@ -64,7 +66,8 @@ export function PegawaiView({
         e.nama.toLowerCase().includes(q) ||
         e.niy.toLowerCase().includes(q) ||
         e.jabatan.toLowerCase().includes(q) ||
-        e.email.toLowerCase().includes(q);
+        e.email.toLowerCase().includes(q) ||
+        e.username.toLowerCase().includes(q);
       const matchStatus =
         filterStatus === 'Semua' || e.statusPegawai === filterStatus;
       const matchJenis =
@@ -114,6 +117,14 @@ export function PegawaiView({
               </dd>
             </div>
             <div>
+              <dt className="text-xs font-medium text-slate-500">
+                Username Akun
+              </dt>
+              <dd className="mt-1 font-mono text-slate-900">
+                {activeEmployee.username}
+              </dd>
+            </div>
+            <div>
               <dt className="text-xs font-medium text-slate-500">Jabatan</dt>
               <dd className="mt-1 font-medium text-slate-900">
                 {activeEmployee.jabatan}
@@ -133,18 +144,10 @@ export function PegawaiView({
             </div>
             <div>
               <dt className="text-xs font-medium text-slate-500">
-                Jenis Pegawai
+                Jenis & Status Pegawai
               </dt>
               <dd className="mt-1 text-slate-800">
-                {activeEmployee.jenisPegawai}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-xs font-medium text-slate-500">
-                Status Pegawai
-              </dt>
-              <dd className="mt-1 text-slate-800">
-                {activeEmployee.statusPegawai}
+                {activeEmployee.jenisPegawai} · {activeEmployee.statusPegawai}
               </dd>
             </div>
             <div className="md:col-span-2">
@@ -178,6 +181,8 @@ export function PegawaiView({
       niy: emp.niy,
       jabatan: emp.jabatan,
       isPenilai: emp.isPenilai,
+      username: emp.username,
+      password: emp.password,
     });
     setFormError('');
     setIsModalOpen(true);
@@ -191,9 +196,11 @@ export function PegawaiView({
       !form.jabatan.trim() ||
       !form.email.trim() ||
       !form.tempatTanggalLahir.trim() ||
-      !form.alamat.trim()
+      !form.alamat.trim() ||
+      !form.username.trim() ||
+      !form.password.trim()
     ) {
-      setFormError('Harap lengkapi seluruh kolom wajib data pegawai.');
+      setFormError('Harap lengkapi seluruh kolom wajib termasuk username dan password.');
       return;
     }
 
@@ -209,10 +216,28 @@ export function PegawaiView({
       return;
     }
 
+    const duplicateUsername = employees.find(
+      (item) =>
+        item.username.trim().toLowerCase() ===
+          form.username.trim().toLowerCase() &&
+        item.id !== editingEmployee?.id,
+    );
+    if (duplicateUsername) {
+      setFormError(
+        `Username "${form.username}" sudah digunakan oleh ${duplicateUsername.nama}.`,
+      );
+      return;
+    }
+
+    const payload = {
+      ...form,
+      username: form.username.trim().toLowerCase(),
+    };
+
     if (editingEmployee) {
-      onUpdateEmployee(editingEmployee.id, form);
+      onUpdateEmployee(editingEmployee.id, payload);
     } else {
-      onAddEmployee(form);
+      onAddEmployee(payload);
     }
     setIsModalOpen(false);
   };
@@ -316,8 +341,13 @@ export function PegawaiView({
                     key={emp.id}
                     className="hover:bg-slate-50/70 transition-colors align-top"
                   >
-                    <td className="py-3.5 px-5 font-mono text-xs font-medium text-slate-700 whitespace-nowrap">
-                      {emp.niy}
+                    <td className="py-3.5 px-5 whitespace-nowrap">
+                      <p className="font-mono text-xs font-medium text-slate-700">
+                        {emp.niy}
+                      </p>
+                      <p className="font-mono text-[11px] text-slate-400">
+                        @{emp.username}
+                      </p>
                     </td>
                     <td className="py-3.5 px-4 min-w-[200px]">
                       <p className="font-semibold text-slate-900">{emp.nama}</p>
@@ -532,7 +562,35 @@ export function PegawaiView({
               </select>
             </div>
 
-            <div className="flex items-end pb-1">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Username Login <span className="text-rose-600">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                value={form.username}
+                onChange={(e) => setForm({ ...form, username: e.target.value })}
+                placeholder="Contoh: m.rizky"
+                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Password Login <span className="text-rose-600">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                value={form.password}
+                onChange={(e) => setForm({ ...form, password: e.target.value })}
+                placeholder="Minimal 6 karakter"
+                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600"
+              />
+            </div>
+
+            <div className="sm:col-span-2 pt-1">
               <label className="flex items-start gap-2.5 cursor-pointer select-none">
                 <input
                   type="checkbox"

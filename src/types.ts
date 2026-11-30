@@ -5,6 +5,7 @@ export type NavSection =
   | 'pegawai'
   | 'kpi'
   | 'proker_lpj'
+  | 'rab'
   | 'penilaian'
   | 'rapot';
 
@@ -25,6 +26,8 @@ export interface Employee {
   niy: string;
   jabatan: string;
   isPenilai: boolean;
+  username: string;
+  password: string;
 }
 
 export type KpiJenis =
@@ -108,10 +111,35 @@ export interface LpjItem {
   submittedAt: string;
 }
 
+export type RabStatus = 'Draft' | 'Diajukan' | 'Disetujui' | 'Ditolak';
+
+export interface RabLineItem {
+  id: string;
+  uraian: string;
+  volume: number;
+  satuan: string;
+  hargaSatuan: number;
+}
+
+export interface RabItem {
+  id: string;
+  employeeId: string;
+  prokerId?: string;
+  periode: string;
+  judulRab: string;
+  kategoriAnggaran: string;
+  rincianItems: RabLineItem[];
+  catatanPegawai: string;
+  status: RabStatus;
+  catatanAdmin: string;
+  updatedAt: string;
+}
+
 export interface MahadDatabase {
   employees: Employee[];
   kpis: KpiItem[];
   summaries: EvaluationSummary[];
   prokers: ProkerItem[];
   lpjs: LpjItem[];
+  rabs: RabItem[];
 }
