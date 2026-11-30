@@ -1,0 +1,753 @@
+import React, { useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  Eye,
+  Pencil,
+  Plus,
+  Trash2,
+} from 'lucide-react';
+import {
+  Employee,
+  JenisPegawai,
+  KpiItem,
+  KpiJenis,
+  UserRole,
+} from '../../types';
+import { calculateWeightedScore } from '../../utils/calculations';
+import { ConfirmDialog } from '../ui/ConfirmDialog';
+import { Modal } from '../ui/Modal';
+import { StatusText } from '../ui/StatusText';
+
+interface KpiViewProps {
+  role: UserRole;
+  activeEmployee: Employee;
+  periode: string;
+  employees: Employee[];
+  kpis: KpiItem[];
+  onAddKpi: (
+    data: Omit<
+      KpiItem,
+      | 'id'
+      | 'realisasi'
+      | 'catatanPegawai'
+      | 'skor'
+      | 'catatanPenilai'
+      | 'statusPenilaian'
+      | 'updatedAt'
+    >,
+    targetEmployeeIds?: string[],
+  ) => void;
+  onUpdateKpi: (id: string, data: Partial<Omit<KpiItem, 'id'>>) => void;
+  onDeleteKpi: (id: string) => void;
+  onNavigateToPenilaian: (employeeId: string) => void;
+}
+
+const KPI_JENIS_OPTIONS: KpiJenis[] = [
+  'Kuantitatif',
+  'Kualitatif',
+  'Kedisiplinan',
+  'Programatik',
+];
+
+const JENIS_PEGAWAI_GROUPS: JenisPegawai[] = [
+  'Guru / Asatidz',
+  'Tenaga Kependidikan / Staf',
+  'Pengasuhan / Musyrif',
+];
+
+export function KpiView({
+  role,
+  activeEmployee,
+  periode,
+  employees,
+  kpis,
+  onAddKpi,
+  onUpdateKpi,
+  onDeleteKpi,
+  onNavigateToPenilaian,
+}: KpiViewProps) {
+  const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>(
+    employees[1]?.id ?? employees[0]?.id ?? '',
+  );
+
+  const effectiveEmployeeId =
+    role === 'Pegawai'
+      ? activeEmployee.id
+      : employees.some((e) => e.id === selectedEmployeeId)
+        ? selectedEmployeeId
+        : (employees[0]?.id ?? '');
+
+  const currentEmployee =
+    employees.find((e) => e.id === effectiveEmployeeId) ?? activeEmployee;
+
+  const employeeKpis = useMemo(
+    () =>
+      kpis.filter(
+        (k) => k.employeeId === effectiveEmployeeId && k.periode === periode,
+      ),
+    [kpis, effectiveEmployeeId, periode],
+  );
+
+  const totalBobot = employeeKpis.reduce(
+    (sum, item) => sum + Number(item.bobot || 0),
+    0,
+  );
+
+  // Admin Add / Edit KPI modal
+  const [isKpiModalOpen, setIsKpiModalOpen] = useState(false);
+  const [editingKpi, setEditingKpi] = useState<KpiItem | null>(null);
+  const [assignMode, setAssignMode] = useState<'single' | 'group'>('single');
+  const [targetGroup, setTargetGroup] =
+    useState<JenisPegawai>('Guru / Asatidz');
+  const [kpiForm, setKpiForm] = useState({
+    employeeId: effectiveEmployeeId,
+    kpi: '',
+    sasaranIndikator: '',
+    jenis: 'Kuantitatif' as KpiJenis,
+    target: '',
+    bobot: 20,
+  });
+  const [kpiError, setKpiError] = useState('');
+
+  // Detail / Input Realisasi Modal
+  const [realisasiTarget, setRealisasiTarget] = useState<KpiItem | null>(null);
+  const [realisasiInput, setRealisasiInput] = useState('');
+  const [catatanPegawaiInput, setCatatanPegawaiInput] = useState('');
+
+  // Delete confirmation
+  const [deleteTarget, setDeleteTarget] = useState<KpiItem | null>(null);
+
+  const openAddKpiModal = () => {
+    setEditingKpi(null);
+    setAssignMode('single');
+    setKpiForm({
+      employeeId: effectiveEmployeeId,
+      kpi: '',
+      sasaranIndikator: '',
+      jenis: 'Kuantitatif',
+      target: '',
+      bobot: Math.max(5, Math.min(30, 100 - totalBobot > 0 ? 100 - totalBobot : 20)),
+    });
+    setKpiError('');
+    setIsKpiModalOpen(true);
+  };
+
+  const openEditKpiModal = (item: KpiItem) => {
+    setEditingKpi(item);
+    setAssignMode('single');
+    setKpiForm({
+      employeeId: item.employeeId,
+      kpi: item.kpi,
+      sasaranIndikator: item.sasaranIndikator,
+      jenis: item.jenis,
+      target: item.target,
+      bobot: item.bobot,
+    });
+    setKpiError('');
+    setIsKpiModalOpen(true);
+  };
+
+  const handleSaveKpi = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (
+      !kpiForm.kpi.trim() ||
+      !kpiForm.sasaranIndikator.trim() ||
+      !kpiForm.target.trim()
+    ) {
+      setKpiError('Judul KPI, Sasaran Indikator, dan Target wajib diisi.');
+      return;
+    }
+    const weight = Number(kpiForm.bobot);
+    if (Number.isNaN(weight) || weight <= 0 || weight > 100) {
+      setKpiError('Bobot harus bernilai antara 1% hingga 100%.');
+      return;
+    }
+
+    if (editingKpi) {
+      onUpdateKpi(editingKpi.id, {
+        kpi: kpiForm.kpi.trim(),
+        sasaranIndikator: kpiForm.sasaranIndikator.trim(),
+        jenis: kpiForm.jenis,
+        target: kpiForm.target.trim(),
+        bobot: weight,
+      });
+    } else if (assignMode === 'group') {
+      const groupIds = employees
+        .filter((emp) => emp.jenisPegawai === targetGroup)
+        .map((emp) => emp.id);
+      if (groupIds.length === 0) {
+        setKpiError(`Tidak ada pegawai pada kelompok "${targetGroup}".`);
+        return;
+      }
+      onAddKpi(
+        {
+          employeeId: groupIds[0],
+          periode,
+          kpi: kpiForm.kpi.trim(),
+          sasaranIndikator: kpiForm.sasaranIndikator.trim(),
+          jenis: kpiForm.jenis,
+          target: kpiForm.target.trim(),
+          bobot: weight,
+        },
+        groupIds,
+      );
+    } else {
+      onAddKpi({
+        employeeId: kpiForm.employeeId,
+        periode,
+        kpi: kpiForm.kpi.trim(),
+        sasaranIndikator: kpiForm.sasaranIndikator.trim(),
+        jenis: kpiForm.jenis,
+        target: kpiForm.target.trim(),
+        bobot: weight,
+      });
+    }
+    setIsKpiModalOpen(false);
+  };
+
+  const openRealisasiModal = (item: KpiItem) => {
+    setRealisasiTarget(item);
+    setRealisasiInput(item.realisasi);
+    setCatatanPegawaiInput(item.catatanPegawai);
+  };
+
+  const handleSaveRealisasi = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!realisasiTarget) return;
+    onUpdateKpi(realisasiTarget.id, {
+      realisasi: realisasiInput.trim(),
+      catatanPegawai: catatanPegawaiInput.trim(),
+    });
+    setRealisasiTarget(null);
+  };
+
+  const isAdmin = role === 'Admin';
+  const weightStatusColor =
+    totalBobot === 100
+      ? 'text-emerald-700'
+      : totalBobot > 100
+        ? 'text-rose-700'
+        : 'text-amber-700';
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">
+            {role === 'Pegawai'
+              ? 'Daftar KPI & Capaian Saya'
+              : 'Penugasan KPI & Tugas Pegawai'}
+          </h1>
+          <p className="mt-1 text-sm text-slate-500">
+            {isAdmin
+              ? `Tetapkan indikator kinerja, target, dan bobot untuk periode ${periode}.`
+              : role === 'Pegawai'
+                ? `Pantau target KPI dan perbarui realisasi capaian Anda untuk ${periode}.`
+                : `Tinjau daftar indikator KPI dan realisasi pegawai untuk periode ${periode}.`}
+          </p>
+        </div>
+
+        {isAdmin && (
+          <button
+            type="button"
+            onClick={openAddKpiModal}
+            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-4 h-4" />
+            Tugaskan KPI Baru
+          </button>
+        )}
+        {role === 'Penilai' && (
+          <button
+            type="button"
+            onClick={() => onNavigateToPenilaian(effectiveEmployeeId)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap shrink-0"
+          >
+            Beri Skor di Menu Penilaian
+          </button>
+        )}
+      </div>
+
+      {/* Employee Selector & Bobot Meter */}
+      <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+        <div className="flex-1 min-w-0">
+          {role !== 'Pegawai' ? (
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+              <label
+                htmlFor="kpi-employee-select"
+                className="text-xs font-medium text-slate-500 whitespace-nowrap"
+              >
+                Pilih Pegawai:
+              </label>
+              <select
+                id="kpi-employee-select"
+                value={effectiveEmployeeId}
+                onChange={(e) => setSelectedEmployeeId(e.target.value)}
+                className="w-full sm:max-w-md px-3 py-2 text-sm font-medium text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:border-teal-600"
+              >
+                {employees.map((emp) => {
+                  const empBobot = kpis
+                    .filter(
+                      (k) => k.employeeId === emp.id && k.periode === periode,
+                    )
+                    .reduce((s, i) => s + i.bobot, 0);
+                  return (
+                    <option key={emp.id} value={emp.id}>
+                      {emp.nama} — {emp.jabatan} (Bobot: {empBobot}%)
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+          ) : (
+            <div>
+              <p className="text-sm font-semibold text-slate-900">
+                {currentEmployee.nama}
+              </p>
+              <p className="text-xs text-slate-500">
+                NIY {currentEmployee.niy} · {currentEmployee.jabatan}
+              </p>
+            </div>
+          )}
+        </div>
+
+        {/* Visual Total Weight Indicator */}
+        <div className="w-full lg:w-80 shrink-0">
+          <div className="flex items-center justify-between text-xs mb-1.5">
+            <span className="font-medium text-slate-600">
+              Total Bobot KPI Pegawai
+            </span>
+            <span
+              className={`inline-flex items-center gap-1 font-semibold tabular-nums ${weightStatusColor}`}
+            >
+              {totalBobot === 100 ? (
+                <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+              ) : (
+                <AlertCircle className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              {totalBobot}% / 100%
+            </span>
+          </div>
+          <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+            <div
+              className={`h-full transition-all duration-200 ${
+                totalBobot === 100
+                  ? 'bg-emerald-600'
+                  : totalBobot > 100
+                    ? 'bg-rose-600'
+                    : 'bg-amber-500'
+              }`}
+              style={{ width: `${Math.min(totalBobot, 100)}%` }}
+            />
+          </div>
+          <p className="mt-1 text-[11px] text-slate-500">
+            {totalBobot === 100
+              ? 'Total bobot seimbang (100%). Siap untuk penilaian.'
+              : totalBobot > 100
+                ? 'Bobot melebihi 100%. Kurangi bobot pada salah satu indikator.'
+                : `Tersisa ${100 - totalBobot}% bobot yang belum dialokasikan.`}
+          </p>
+        </div>
+      </div>
+
+      {/* KPI Structured Table */}
+      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        {employeeKpis.length === 0 ? (
+          <div className="p-10 text-center">
+            <p className="text-sm font-medium text-slate-700">
+              Belum ada KPI yang ditugaskan untuk {currentEmployee?.nama} pada{' '}
+              {periode}.
+            </p>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={openAddKpiModal}
+                className="mt-4 inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                Tambah KPI Pertama
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
+                  <th className="py-3 px-5">KPI</th>
+                  <th className="py-3 px-4">Sasaran Indikator</th>
+                  <th className="py-3 px-4">Jenis</th>
+                  <th className="py-3 px-4">Target</th>
+                  <th className="py-3 px-4 text-right">Bobot</th>
+                  <th className="py-3 px-4">Status & Skor</th>
+                  <th className="py-3 px-5 text-right">Tombol Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-sm">
+                {employeeKpis.map((item) => (
+                  <tr
+                    key={item.id}
+                    className="hover:bg-slate-50/70 transition-colors align-top"
+                  >
+                    <td className="py-4 px-5 min-w-[220px]">
+                      <p className="font-semibold text-slate-900">{item.kpi}</p>
+                      {item.realisasi ? (
+                        <p className="mt-1 text-xs text-teal-800 line-clamp-2">
+                          Realisasi: {item.realisasi}
+                        </p>
+                      ) : (
+                        <p className="mt-1 text-xs text-slate-400">
+                          Belum ada laporan realisasi
+                        </p>
+                      )}
+                    </td>
+                    <td className="py-4 px-4 text-xs text-slate-600 min-w-[220px] max-w-[280px] leading-relaxed">
+                      {item.sasaranIndikator}
+                    </td>
+                    <td className="py-4 px-4 text-xs font-medium text-slate-700 whitespace-nowrap">
+                      {item.jenis}
+                    </td>
+                    <td className="py-4 px-4 text-xs font-medium text-slate-800 whitespace-nowrap">
+                      {item.target}
+                    </td>
+                    <td className="py-4 px-4 text-right font-semibold text-slate-900 tabular-nums whitespace-nowrap">
+                      {item.bobot}%
+                    </td>
+                    <td className="py-4 px-4 whitespace-nowrap">
+                      <StatusText status={item.statusPenilaian} />
+                      <p className="mt-1 text-xs text-slate-500 tabular-nums">
+                        {item.skor !== null
+                          ? `Skor ${item.skor} (${calculateWeightedScore(
+                              item.skor,
+                              item.bobot,
+                            ).toFixed(2)})`
+                          : 'Belum dinilai'}
+                      </p>
+                    </td>
+                    <td className="py-4 px-5 text-right whitespace-nowrap">
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => openRealisasiModal(item)}
+                          title="Lihat Detail / Input Realisasi"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-teal-700 bg-teal-50 hover:bg-teal-100 rounded-md transition-colors"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          {role === 'Pegawai' ? 'Input Realisasi' : 'Detail'}
+                        </button>
+                        {isAdmin && (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => openEditKpiModal(item)}
+                              title="Edit KPI"
+                              className="p-1.5 text-slate-500 hover:text-teal-700 hover:bg-slate-100 rounded-md transition-colors"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget(item)}
+                              title="Hapus KPI"
+                              className="p-1.5 text-slate-500 hover:text-rose-700 hover:bg-rose-50 rounded-md transition-colors"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Modal Add / Edit KPI (Admin) */}
+      <Modal
+        isOpen={isKpiModalOpen}
+        onClose={() => setIsKpiModalOpen(false)}
+        title={editingKpi ? 'Edit Penugasan KPI' : 'Tugaskan KPI Baru'}
+        subtitle={`Periode: ${periode}`}
+      >
+        <form onSubmit={handleSaveKpi} className="space-y-4">
+          {kpiError && (
+            <div className="p-3 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-lg">
+              {kpiError}
+            </div>
+          )}
+
+          {!editingKpi && (
+            <div className="space-y-3 pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2 p-1 bg-slate-100 rounded-lg">
+                <button
+                  type="button"
+                  onClick={() => setAssignMode('single')}
+                  className={`flex-1 py-1.5 px-3 text-xs font-medium rounded-md transition-colors ${
+                    assignMode === 'single'
+                      ? 'bg-white text-slate-900 shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Pegawai Tertentu
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAssignMode('group')}
+                  className={`flex-1 py-1.5 px-3 text-xs font-medium rounded-md transition-colors ${
+                    assignMode === 'group'
+                      ? 'bg-white text-slate-900 shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Berdasarkan Kelompok Pegawai
+                </button>
+              </div>
+
+              {assignMode === 'single' ? (
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Pegawai Penerima Tugas
+                  </label>
+                  <select
+                    value={kpiForm.employeeId}
+                    onChange={(e) =>
+                      setKpiForm({ ...kpiForm, employeeId: e.target.value })
+                    }
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-teal-600"
+                  >
+                    {employees.map((emp) => (
+                      <option key={emp.id} value={emp.id}>
+                        {emp.nama} ({emp.jabatan})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    Kelompok Jenis Pegawai
+                  </label>
+                  <select
+                    value={targetGroup}
+                    onChange={(e) =>
+                      setTargetGroup(e.target.value as JenisPegawai)
+                    }
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-teal-600"
+                  >
+                    {JENIS_PEGAWAI_GROUPS.map((g) => (
+                      <option key={g} value={g}>
+                        {g} (
+                        {employees.filter((emp) => emp.jenisPegawai === g).length}{' '}
+                        pegawai)
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+          )}
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              KPI (Key Performance Indicator){' '}
+              <span className="text-rose-600">*</span>
+            </label>
+            <input
+              type="text"
+              required
+              value={kpiForm.kpi}
+              onChange={(e) => setKpiForm({ ...kpiForm, kpi: e.target.value })}
+              placeholder="Contoh: Pencapaian Target Setoran Hafalan Santri"
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Sasaran Indikator <span className="text-rose-600">*</span>
+            </label>
+            <textarea
+              rows={2}
+              required
+              value={kpiForm.sasaranIndikator}
+              onChange={(e) =>
+                setKpiForm({ ...kpiForm, sasaranIndikator: e.target.value })
+              }
+              placeholder="Jelaskan tolok ukur keberhasilan indikator ini..."
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Jenis KPI
+              </label>
+              <select
+                value={kpiForm.jenis}
+                onChange={(e) =>
+                  setKpiForm({ ...kpiForm, jenis: e.target.value as KpiJenis })
+                }
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-teal-600"
+              >
+                {KPI_JENIS_OPTIONS.map((j) => (
+                  <option key={j} value={j}>
+                    {j}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Target <span className="text-rose-600">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                value={kpiForm.target}
+                onChange={(e) =>
+                  setKpiForm({ ...kpiForm, target: e.target.value })
+                }
+                placeholder='Contoh: "100%" atau "30 Santri"'
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Bobot (%) <span className="text-rose-600">*</span>
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={100}
+                required
+                value={kpiForm.bobot}
+                onChange={(e) =>
+                  setKpiForm({ ...kpiForm, bobot: Number(e.target.value) })
+                }
+                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600"
+              />
+            </div>
+          </div>
+
+          <div className="pt-4 border-t border-slate-200 flex items-center justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => setIsKpiModalOpen(false)}
+              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              className="px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800"
+            >
+              {editingKpi ? 'Simpan Perubahan' : 'Tugaskan KPI'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Modal Detail & Input Realisasi */}
+      <Modal
+        isOpen={Boolean(realisasiTarget)}
+        onClose={() => setRealisasiTarget(null)}
+        title="Detail KPI & Laporan Realisasi"
+        subtitle={realisasiTarget?.kpi}
+      >
+        {realisasiTarget && (
+          <form onSubmit={handleSaveRealisasi} className="space-y-4">
+            <div className="p-4 bg-slate-50 border border-slate-200 rounded-lg space-y-2 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-medium text-slate-700">
+                  Jenis: {realisasiTarget.jenis} · Target:{' '}
+                  {realisasiTarget.target}
+                </span>
+                <span className="font-semibold text-teal-800 tabular-nums">
+                  Bobot: {realisasiTarget.bobot}%
+                </span>
+              </div>
+              <p className="text-slate-600 leading-relaxed">
+                <span className="font-medium text-slate-700">
+                  Sasaran Indikator:
+                </span>{' '}
+                {realisasiTarget.sasaranIndikator}
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Realisasi / Capaian Aktual
+              </label>
+              <textarea
+                rows={3}
+                value={realisasiInput}
+                onChange={(e) => setRealisasiInput(e.target.value)}
+                disabled={role === 'Penilai'}
+                placeholder="Tuliskan capaian nyata yang telah dilaksanakan..."
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600 disabled:bg-slate-50"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Catatan Pegawai / Bukti Pendukung
+              </label>
+              <textarea
+                rows={2}
+                value={catatanPegawaiInput}
+                onChange={(e) => setCatatanPegawaiInput(e.target.value)}
+                disabled={role === 'Penilai'}
+                placeholder="Keterangan tambahan atau kendala lapangan..."
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600 disabled:bg-slate-50"
+              />
+            </div>
+
+            {realisasiTarget.catatanPenilai && (
+              <div className="p-3 bg-teal-50/70 border border-teal-200 rounded-lg text-xs text-teal-900">
+                <p className="font-semibold mb-0.5">
+                  Catatan Penilai (Skor: {realisasiTarget.skor ?? '-'}):
+                </p>
+                <p>{realisasiTarget.catatanPenilai}</p>
+              </div>
+            )}
+
+            <div className="pt-4 border-t border-slate-200 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setRealisasiTarget(null)}
+                className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+              >
+                Tutup
+              </button>
+              {role !== 'Penilai' && (
+                <button
+                  type="submit"
+                  className="px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800"
+                >
+                  Simpan Realisasi
+                </button>
+              )}
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      <ConfirmDialog
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onConfirm={() => {
+          if (deleteTarget) onDeleteKpi(deleteTarget.id);
+        }}
+        title="Hapus Penugasan KPI?"
+        message={`KPI "${deleteTarget?.kpi}" akan dihapus dari daftar penilaian pegawai pada periode ini.`}
+      />
+    </div>
+  );
+}
