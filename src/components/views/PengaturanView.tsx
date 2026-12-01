@@ -2,8 +2,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   CalendarClock,
   CheckCircle2,
+  Eye,
+  EyeOff,
   FolderLock,
   ImagePlus,
+  KeyRound,
   Lock,
   RotateCcw,
   Unlock,
@@ -41,10 +44,46 @@ export function PengaturanView({
   const [logoSuccess, setLogoSuccess] = useState('');
   const [nowMs, setNowMs] = useState(() => Date.now());
 
+  const [oldAdminPass, setOldAdminPass] = useState('');
+  const [newAdminPass, setNewAdminPass] = useState('');
+  const [confirmAdminPass, setConfirmAdminPass] = useState('');
+  const [showAdminPass, setShowAdminPass] = useState(false);
+  const [passError, setPassError] = useState('');
+  const [passSuccess, setPassSuccess] = useState('');
+
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 30000);
     return () => window.clearInterval(id);
   }, []);
+
+  const handleChangeAdminPassword = (e: React.FormEvent) => {
+    e.preventDefault();
+    setPassError('');
+    setPassSuccess('');
+
+    if (oldAdminPass !== appSettings.adminPassword) {
+      setPassError('Password Admin lama tidak sesuai.');
+      return;
+    }
+    if (newAdminPass.length < 2) {
+      setPassError(
+        'Password baru minimal terdiri dari 2 karakter (huruf/angka/kombinasi bebas).',
+      );
+      return;
+    }
+    if (newAdminPass !== confirmAdminPass) {
+      setPassError('Konfirmasi password baru tidak cocok.');
+      return;
+    }
+
+    onUpdateAppSettings({ adminPassword: newAdminPass });
+    setOldAdminPass('');
+    setNewAdminPass('');
+    setConfirmAdminPass('');
+    setPassSuccess(
+      'Password login Admin berhasil diperbarui. Gunakan password baru saat login berikutnya.',
+    );
+  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     setLogoError('');
@@ -368,6 +407,116 @@ export function PengaturanView({
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Admin Password Change */}
+      <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
+        <div className="pb-4 border-b border-slate-100 flex items-start justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <KeyRound className="w-5 h-5 text-blue-800 mt-0.5 shrink-0" />
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">
+                Ubah Password Akun Admin
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Username Admin aktif:{' '}
+                <span className="font-mono font-semibold text-slate-800">
+                  @{appSettings.adminUsername}
+                </span>
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {passError && (
+          <div className="p-3 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-lg">
+            {passError}
+          </div>
+        )}
+
+        {passSuccess && (
+          <div className="p-3 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{passSuccess}</span>
+          </div>
+        )}
+
+        <form
+          onSubmit={handleChangeAdminPassword}
+          className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end"
+        >
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Password Admin Lama <span className="text-rose-600">*</span>
+            </label>
+            <input
+              type={showAdminPass ? 'text' : 'password'}
+              required
+              value={oldAdminPass}
+              onChange={(e) => setOldAdminPass(e.target.value)}
+              placeholder="Masukkan password saat ini"
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Password Baru <span className="text-rose-600">*</span>
+            </label>
+            <input
+              type={showAdminPass ? 'text' : 'password'}
+              required
+              minLength={2}
+              value={newAdminPass}
+              onChange={(e) => setNewAdminPass(e.target.value)}
+              placeholder="Minimal 2 karakter (huruf/angka bebas)"
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Konfirmasi Password Baru <span className="text-rose-600">*</span>
+            </label>
+            <input
+              type={showAdminPass ? 'text' : 'password'}
+              required
+              minLength={2}
+              value={confirmAdminPass}
+              onChange={(e) => setConfirmAdminPass(e.target.value)}
+              placeholder="Ulangi password baru"
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
+            />
+          </div>
+
+          <div className="md:col-span-3 flex flex-wrap items-center justify-between gap-3 pt-1">
+            <button
+              type="button"
+              onClick={() => setShowAdminPass((prev) => !prev)}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-600 hover:text-slate-900"
+            >
+              {showAdminPass ? (
+                <>
+                  <EyeOff className="w-3.5 h-3.5" />
+                  Sembunyikan karakter password
+                </>
+              ) : (
+                <>
+                  <Eye className="w-3.5 h-3.5" />
+                  Tampilkan karakter password
+                </>
+              )}
+            </button>
+
+            <button
+              type="submit"
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-blue-800 rounded-lg hover:bg-blue-900 transition-colors"
+            >
+              <KeyRound className="w-3.5 h-3.5" />
+              Simpan Password Admin Baru
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );

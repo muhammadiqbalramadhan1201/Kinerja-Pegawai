@@ -132,7 +132,8 @@ export function RapotView({
               >
                 {selectableEmployees.map((emp) => (
                   <option key={emp.id} value={emp.id}>
-                    {emp.nama} — {emp.jabatan} ({emp.niy})
+                    {emp.nama} — {emp.jabatan}
+                    {emp.niy ? ` (${emp.niy})` : ''}
                   </option>
                 ))}
               </select>
@@ -203,7 +204,7 @@ export function RapotView({
           <div className="flex justify-between gap-4 py-1 border-b border-slate-100">
             <span className="text-slate-500">NIY</span>
             <span className="font-mono font-semibold text-slate-900 text-right">
-              {targetEmployee.niy}
+              {targetEmployee.niy || '-'}
             </span>
           </div>
           <div className="flex justify-between gap-4 py-1 border-b border-slate-100">
@@ -218,13 +219,7 @@ export function RapotView({
               {targetEmployee.jenisPegawai}
             </span>
           </div>
-          <div className="flex justify-between gap-4 py-1 border-b border-slate-100">
-            <span className="text-slate-500">Status Pegawai</span>
-            <span className="font-medium text-slate-900 text-right">
-              {targetEmployee.statusPegawai}
-            </span>
-          </div>
-          <div className="flex justify-between gap-4 py-1 border-b border-slate-100">
+          <div className="flex justify-between gap-4 py-1 border-b border-slate-100 md:col-span-2">
             <span className="text-slate-500">Periode Penilaian</span>
             <span className="font-medium text-slate-900 text-right">
               {periode}
@@ -436,9 +431,11 @@ export function RapotView({
             <p className="font-semibold text-slate-900 underline underline-offset-4">
               {targetEmployee.nama}
             </p>
-            <p className="mt-0.5 font-mono text-xs text-slate-500">
-              NIY. {targetEmployee.niy}
-            </p>
+            {targetEmployee.niy && (
+              <p className="mt-0.5 font-mono text-xs text-slate-500">
+                NIY. {targetEmployee.niy}
+              </p>
+            )}
           </div>
           <div>
             <p className="text-slate-500">
@@ -452,7 +449,7 @@ export function RapotView({
             </p>
             <div className="h-16" />
             <p className="font-semibold text-slate-900 underline underline-offset-4">
-              {summary?.namaPenilai || 'Ust. Ahmad Fauzan, Lc., M.Pd.'}
+              {summary?.namaPenilai || 'Nanang Farhani, Lc., S.S., MA.'}
             </p>
             <p className="mt-0.5 text-xs text-slate-500">
               Pejabat Penilai Kinerja

@@ -434,7 +434,7 @@ export function RabView({
                           {item.emp.nama}
                         </p>
                         <p className="text-xs font-mono text-slate-500">
-                          {item.emp.niy}
+                          {item.emp.niy || '-'}
                         </p>
                       </td>
                       <td className="py-2.5 px-3 text-xs text-slate-700">
@@ -488,8 +488,8 @@ export function RabView({
                     <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div>
                         <p className="text-xs font-semibold text-blue-800">
-                          {rIdx + 1}. {owner?.nama} ({owner?.jabatan} ·{' '}
-                          {owner?.niy})
+                          {rIdx + 1}. {owner?.nama} ({owner?.jabatan}
+                          {owner?.niy ? ` · ${owner.niy}` : ''})
                         </p>
                         <p className="text-sm font-bold text-slate-900">
                           {rab.judulRab}

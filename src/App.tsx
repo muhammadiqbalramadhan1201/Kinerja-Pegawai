@@ -7,13 +7,11 @@ import {
   ListChecks,
   LogOut,
   Menu,
-  RotateCcw,
   Settings,
   Users,
   Wallet,
   X,
 } from 'lucide-react';
-import { ConfirmDialog } from './components/ui/ConfirmDialog';
 import { MahadLogo } from './components/ui/MahadLogo';
 import { DashboardView } from './components/views/DashboardView';
 import { KpiView } from './components/views/KpiView';
@@ -29,10 +27,6 @@ import { NavSection, UserRole } from './types';
 import { PERIODES, getWindowRuntimeStatus } from './utils/calculations';
 
 const SESSION_STORAGE_KEY = 'mahad_annama_session_v1';
-const ADMIN_CREDENTIALS = {
-  username: 'admin',
-  password: 'admin123',
-};
 
 interface AuthSession {
   role: UserRole;
@@ -56,7 +50,6 @@ function loadSession(): AuthSession | null {
 export default function App() {
   const {
     db,
-    resetToDefault,
     addEmployee,
     updateEmployee,
     deleteEmployee,
@@ -89,7 +82,6 @@ export default function App() {
   >(undefined);
   const [periode, setPeriode] = useState<string>(PERIODES[0]);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -212,9 +204,15 @@ export default function App() {
     return (
       <LoginView
         employees={db.employees}
-        adminCredentials={ADMIN_CREDENTIALS}
+        adminCredentials={{
+          username: db.appSettings.adminUsername,
+          password: db.appSettings.adminPassword,
+        }}
         customLogoUrl={db.appSettings.customLogoUrl}
         onLoginSuccess={handleLoginSuccess}
+        onChangeEmployeePassword={(empId, newPassword) =>
+          updateEmployee(empId, { password: newPassword })
+        }
       />
     );
   }
@@ -271,7 +269,7 @@ export default function App() {
                   Administrator Lembaga
                 </p>
                 <p className="text-[11px] font-mono text-slate-600">
-                  @{ADMIN_CREDENTIALS.username}
+                  @{db.appSettings.adminUsername}
                 </p>
               </div>
             ) : (
@@ -383,17 +381,6 @@ export default function App() {
             <LogOut className="w-3.5 h-3.5" />
             Keluar / Ganti Akun
           </button>
-
-          {role === 'Admin' && (
-            <button
-              type="button"
-              onClick={() => setResetConfirmOpen(true)}
-              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-sky-200 rounded-lg hover:bg-sky-50 hover:text-slate-900 transition-colors"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              Reset Data Contoh
-            </button>
-          )}
         </div>
       </aside>
 
@@ -460,6 +447,7 @@ export default function App() {
               rabs={db.rabs}
               submissionWindows={db.submissionWindows}
               onNavigate={handleNavigate}
+              onUpdateEmployee={updateEmployee}
             />
           )}
 
@@ -575,20 +563,6 @@ export default function App() {
           )}
         </main>
       </div>
-
-      <ConfirmDialog
-        isOpen={resetConfirmOpen}
-        onClose={() => setResetConfirmOpen(false)}
-        onConfirm={() => {
-          resetToDefault();
-          setFocusedEmployeeId(undefined);
-          setActiveSection('dashboard');
-        }}
-        title="Reset ke Data Contoh Awal?"
-        message="Seluruh perubahan yang tersimpan di browser akan dikembalikan ke data awal Ma'had An-Nama'."
-        confirmLabel="Reset Data"
-        tone="primary"
-      />
     </div>
   );
 }

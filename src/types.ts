@@ -10,11 +10,11 @@ export type NavSection =
   | 'rapot'
   | 'pengaturan';
 
-export type StatusPegawai = 'Tetap' | 'Kontrak' | 'Magang / Honorer';
 export type JenisPegawai =
-  | 'Guru / Asatidz'
-  | 'Tenaga Kependidikan / Staf'
-  | 'Pengasuhan / Musyrif';
+  | 'Pegawai Tetap Yayasan'
+  | 'Pegawai Kontrak 1'
+  | 'Pegawai Kontrak 2'
+  | 'Freelance';
 
 export interface Employee {
   id: string;
@@ -22,7 +22,6 @@ export interface Employee {
   tempatTanggalLahir: string;
   alamat: string;
   email: string;
-  statusPegawai: StatusPegawai;
   jenisPegawai: JenisPegawai;
   niy: string;
   jabatan: string;
@@ -51,6 +50,7 @@ export interface KpiItem {
   bobot: number;
   realisasi: string;
   catatanPegawai: string;
+  tautanDokumentasi?: string;
   skor: number | null;
   catatanPenilai: string;
   statusPenilaian: PenilaianStatus;
@@ -152,6 +152,8 @@ export interface SubmissionWindows {
 
 export interface AppSettings {
   customLogoUrl: string | null;
+  adminUsername: string;
+  adminPassword: string;
 }
 
 export interface MahadDatabase {

@@ -3,7 +3,6 @@ import { Pencil, Plus, Search, ShieldCheck, Trash2, UserCheck } from 'lucide-rea
 import {
   Employee,
   JenisPegawai,
-  StatusPegawai,
   UserRole,
 } from '../../types';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
@@ -18,11 +17,11 @@ interface PegawaiViewProps {
   onDeleteEmployee: (id: string) => void;
 }
 
-const STATUS_OPTIONS: StatusPegawai[] = ['Tetap', 'Kontrak', 'Magang / Honorer'];
 const JENIS_OPTIONS: JenisPegawai[] = [
-  'Guru / Asatidz',
-  'Tenaga Kependidikan / Staf',
-  'Pengasuhan / Musyrif',
+  'Pegawai Tetap Yayasan',
+  'Pegawai Kontrak 1',
+  'Pegawai Kontrak 2',
+  'Freelance',
 ];
 
 const EMPTY_FORM: Omit<Employee, 'id'> = {
@@ -30,8 +29,7 @@ const EMPTY_FORM: Omit<Employee, 'id'> = {
   tempatTanggalLahir: '',
   alamat: '',
   email: '',
-  statusPegawai: 'Tetap',
-  jenisPegawai: 'Guru / Asatidz',
+  jenisPegawai: 'Pegawai Tetap Yayasan',
   niy: '',
   jabatan: '',
   isPenilai: false,
@@ -49,7 +47,6 @@ export function PegawaiView({
   onDeleteEmployee,
 }: PegawaiViewProps) {
   const [search, setSearch] = useState('');
-  const [filterStatus, setFilterStatus] = useState<string>('Semua');
   const [filterJenis, setFilterJenis] = useState<string>('Semua');
 
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -72,13 +69,11 @@ export function PegawaiView({
         e.jabatan.toLowerCase().includes(q) ||
         e.email.toLowerCase().includes(q) ||
         e.username.toLowerCase().includes(q);
-      const matchStatus =
-        filterStatus === 'Semua' || e.statusPegawai === filterStatus;
       const matchJenis =
         filterJenis === 'Semua' || e.jenisPegawai === filterJenis;
-      return matchQuery && matchStatus && matchJenis;
+      return matchQuery && matchJenis;
     });
-  }, [employees, search, filterStatus, filterJenis]);
+  }, [employees, search, filterJenis]);
 
   // Pegawai role sees personal profile view
   if (role === 'Pegawai') {
@@ -100,7 +95,7 @@ export function PegawaiView({
             <div className="flex flex-col sm:items-end gap-1.5">
               <div className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700">
                 <UserCheck className="w-4 h-4" />
-                <span>Pegawai {activeEmployee.statusPegawai}</span>
+                <span>Pegawai {activeEmployee.jenisPegawai}</span>
               </div>
               {activeEmployee.isPenilai && (
                 <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-800">
@@ -117,7 +112,7 @@ export function PegawaiView({
                 NIY (Nomor Induk Yayasan)
               </dt>
               <dd className="mt-1 font-mono font-medium text-slate-900">
-                {activeEmployee.niy}
+                {activeEmployee.niy || '-'}
               </dd>
             </div>
             <div>
@@ -139,26 +134,30 @@ export function PegawaiView({
                 Tempat, Tanggal Lahir
               </dt>
               <dd className="mt-1 text-slate-800">
-                {activeEmployee.tempatTanggalLahir}
+                {activeEmployee.tempatTanggalLahir || '-'}
               </dd>
             </div>
             <div>
               <dt className="text-xs font-medium text-slate-500">Email</dt>
-              <dd className="mt-1 text-slate-800">{activeEmployee.email}</dd>
+              <dd className="mt-1 text-slate-800">
+                {activeEmployee.email || '-'}
+              </dd>
             </div>
             <div>
               <dt className="text-xs font-medium text-slate-500">
-                Jenis & Status Pegawai
+                Jenis Pegawai
               </dt>
               <dd className="mt-1 text-slate-800">
-                {activeEmployee.jenisPegawai} · {activeEmployee.statusPegawai}
+                {activeEmployee.jenisPegawai}
               </dd>
             </div>
             <div className="md:col-span-2">
               <dt className="text-xs font-medium text-slate-500">
                 Alamat Domisili
               </dt>
-              <dd className="mt-1 text-slate-800">{activeEmployee.alamat}</dd>
+              <dd className="mt-1 text-slate-800">
+                {activeEmployee.alamat || '-'}
+              </dd>
             </div>
             {activeEmployee.isPenilai && (
               <div className="md:col-span-2 pt-3 border-t border-slate-100">
@@ -215,7 +214,6 @@ export function PegawaiView({
       tempatTanggalLahir: emp.tempatTanggalLahir,
       alamat: emp.alamat,
       email: emp.email,
-      statusPegawai: emp.statusPegawai,
       jenisPegawai: emp.jenisPegawai,
       niy: emp.niy,
       jabatan: emp.jabatan,
@@ -271,28 +269,38 @@ export function PegawaiView({
     e.preventDefault();
     if (
       !form.nama.trim() ||
-      !form.niy.trim() ||
       !form.jabatan.trim() ||
-      !form.email.trim() ||
-      !form.tempatTanggalLahir.trim() ||
-      !form.alamat.trim() ||
       !form.username.trim() ||
       !form.password.trim()
     ) {
-      setFormError('Harap lengkapi seluruh kolom wajib termasuk username dan password.');
+      setFormError(
+        'Harap lengkapi Nama Lengkap, Jabatan, Username, dan Password Login.',
+      );
       return;
     }
 
-    const duplicateNiy = employees.find(
-      (item) =>
-        item.niy.trim().toLowerCase() === form.niy.trim().toLowerCase() &&
-        item.id !== editingEmployee?.id,
-    );
-    if (duplicateNiy) {
+    const isUnchangedExistingPassword =
+      editingEmployee && form.password === editingEmployee.password;
+    if (!isUnchangedExistingPassword && form.password.length < 2) {
       setFormError(
-        `NIY "${form.niy}" sudah terdaftar atas nama ${duplicateNiy.nama}.`,
+        'Password login minimal 2 karakter (huruf/angka/kombinasi bebas).',
       );
       return;
+    }
+
+    const trimmedNiy = form.niy.trim();
+    if (trimmedNiy !== '') {
+      const duplicateNiy = employees.find(
+        (item) =>
+          item.niy.trim().toLowerCase() === trimmedNiy.toLowerCase() &&
+          item.id !== editingEmployee?.id,
+      );
+      if (duplicateNiy) {
+        setFormError(
+          `NIY "${trimmedNiy}" sudah terdaftar atas nama ${duplicateNiy.nama}.`,
+        );
+        return;
+      }
     }
 
     const duplicateUsername = employees.find(
@@ -310,6 +318,7 @@ export function PegawaiView({
 
     const payload = {
       ...form,
+      niy: trimmedNiy,
       penilaiTargetIds: form.isPenilai
         ? (form.penilaiTargetIds ?? []).filter(
             (id) => id !== editingEmployee?.id,
@@ -364,20 +373,6 @@ export function PegawaiView({
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <select
-            aria-label="Filter Status Pegawai"
-            value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value)}
-            className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-700"
-          >
-            <option value="Semua">Semua Status</option>
-            {STATUS_OPTIONS.map((status) => (
-              <option key={status} value={status}>
-                {status}
-              </option>
-            ))}
-          </select>
-
-          <select
             aria-label="Filter Jenis Pegawai"
             value={filterJenis}
             onChange={(e) => setFilterJenis(e.target.value)}
@@ -412,8 +407,8 @@ export function PegawaiView({
                   <th className="py-3 px-5">NIY</th>
                   <th className="py-3 px-4">Nama & Email</th>
                   <th className="py-3 px-4">Tempat, Tanggal Lahir</th>
-                  <th className="py-3 px-4">Jabatan & Jenis</th>
-                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4">Jabatan</th>
+                  <th className="py-3 px-4">Jenis Pegawai</th>
                   <th className="py-3 px-4">Amanah Penilai</th>
                   <th className="py-3 px-4">Alamat</th>
                   <th className="py-3 px-5 text-right">Aksi</th>
@@ -427,7 +422,7 @@ export function PegawaiView({
                   >
                     <td className="py-3.5 px-5 whitespace-nowrap">
                       <p className="font-mono text-xs font-medium text-slate-700">
-                        {emp.niy}
+                        {emp.niy || '-'}
                       </p>
                       <p className="font-mono text-[11px] text-slate-400">
                         @{emp.username}
@@ -435,30 +430,29 @@ export function PegawaiView({
                     </td>
                     <td className="py-3.5 px-4 min-w-[200px]">
                       <p className="font-semibold text-slate-900">{emp.nama}</p>
-                      <p className="text-xs text-slate-500">{emp.email}</p>
+                      <p className="text-xs text-slate-500">
+                        {emp.email || '-'}
+                      </p>
                     </td>
                     <td className="py-3.5 px-4 text-xs text-slate-600 whitespace-nowrap">
-                      {emp.tempatTanggalLahir}
+                      {emp.tempatTanggalLahir || '-'}
                     </td>
-                    <td className="py-3.5 px-4 min-w-[170px]">
+                    <td className="py-3.5 px-4 min-w-[150px]">
                       <p className="font-medium text-slate-800">
                         {emp.jabatan}
-                      </p>
-                      <p className="text-xs text-slate-500">
-                        {emp.jenisPegawai}
                       </p>
                     </td>
                     <td className="py-3.5 px-4 whitespace-nowrap text-xs font-medium">
                       <span
                         className={
-                          emp.statusPegawai === 'Tetap'
+                          emp.jenisPegawai === 'Pegawai Tetap Yayasan'
                             ? 'text-emerald-700'
-                            : emp.statusPegawai === 'Kontrak'
+                            : emp.jenisPegawai.includes('Kontrak')
                               ? 'text-blue-800'
                               : 'text-amber-700'
                         }
                       >
-                        {emp.statusPegawai}
+                        {emp.jenisPegawai}
                       </span>
                     </td>
                     <td className="py-3.5 px-4 min-w-[180px]">
@@ -510,7 +504,7 @@ export function PegawaiView({
                       })()}
                     </td>
                     <td className="py-3.5 px-4 text-xs text-slate-600 max-w-[220px]">
-                      {emp.alamat}
+                      {emp.alamat || '-'}
                     </td>
                     <td className="py-3.5 px-5 text-right whitespace-nowrap">
                       <div className="inline-flex items-center gap-2">
@@ -573,44 +567,41 @@ export function PegawaiView({
 
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                NIY (Nomor Induk Yayasan) <span className="text-rose-600">*</span>
+                NIY (Nomor Induk Yayasan)
               </label>
               <input
                 type="text"
-                required
                 value={form.niy}
                 onChange={(e) => setForm({ ...form, niy: e.target.value })}
-                placeholder="Contoh: AN-2026-051"
+                placeholder="Opsional — Contoh: AN-2026-051"
                 className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
               />
             </div>
 
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Tempat, Tanggal Lahir <span className="text-rose-600">*</span>
+                Tempat, Tanggal Lahir
               </label>
               <input
                 type="text"
-                required
                 value={form.tempatTanggalLahir}
                 onChange={(e) =>
                   setForm({ ...form, tempatTanggalLahir: e.target.value })
                 }
-                placeholder="Contoh: Bogor, 14 Mei 1994"
+                placeholder="Opsional — Contoh: Malang, 12 Januari 1998"
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
               />
             </div>
 
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Email <span className="text-rose-600">*</span>
+                Email
               </label>
               <input
-                type="email"
-                required
+                type="text"
                 value={form.email}
                 onChange={(e) => setForm({ ...form, email: e.target.value })}
-                placeholder="nama@mahadannama.sch.id"
+                placeholder="Opsional — nama@mahadannama.sch.id"
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
               />
             </div>
@@ -624,7 +615,7 @@ export function PegawaiView({
                 required
                 value={form.jabatan}
                 onChange={(e) => setForm({ ...form, jabatan: e.target.value })}
-                placeholder="Contoh: Guru Tahfidz / Staf Keuangan / Musyrif"
+                placeholder="Contoh: Mudarris / Staf Keuangan / Musyrif"
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
               />
             </div>
@@ -653,28 +644,6 @@ export function PegawaiView({
 
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Status Pegawai
-              </label>
-              <select
-                value={form.statusPegawai}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    statusPegawai: e.target.value as StatusPegawai,
-                  })
-                }
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-blue-700"
-              >
-                {STATUS_OPTIONS.map((status) => (
-                  <option key={status} value={status}>
-                    {status}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
                 Username Login <span className="text-rose-600">*</span>
               </label>
               <input
@@ -687,16 +656,17 @@ export function PegawaiView({
               />
             </div>
 
-            <div>
+            <div className="sm:col-span-2">
               <label className="block text-xs font-medium text-slate-700 mb-1">
                 Password Login <span className="text-rose-600">*</span>
               </label>
               <input
                 type="text"
                 required
+                minLength={1}
                 value={form.password}
                 onChange={(e) => setForm({ ...form, password: e.target.value })}
-                placeholder="Minimal 6 karakter"
+                placeholder="Minimal 2 karakter (huruf/angka bebas)"
                 className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
               />
             </div>
@@ -801,7 +771,8 @@ export function PegawaiView({
                                   {candidate.nama}
                                 </p>
                                 <p className="text-[11px] text-slate-500 truncate">
-                                  {candidate.jabatan} · {candidate.niy}
+                                  {candidate.jabatan}
+                                  {candidate.niy ? ` · ${candidate.niy}` : ''}
                                 </p>
                               </div>
                             </label>
@@ -816,14 +787,13 @@ export function PegawaiView({
 
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">
-              Alamat Lengkap <span className="text-rose-600">*</span>
+              Alamat Lengkap
             </label>
             <textarea
               rows={2}
-              required
               value={form.alamat}
               onChange={(e) => setForm({ ...form, alamat: e.target.value })}
-              placeholder="Alamat lengkap tempat tinggal pegawai..."
+              placeholder="Opsional — Alamat lengkap tempat tinggal pegawai..."
               className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
             />
           </div>
@@ -933,7 +903,7 @@ export function PegawaiView({
                         </div>
                       </div>
                       <span className="font-mono text-xs text-slate-400 shrink-0">
-                        {candidate.niy}
+                        {candidate.niy || '-'}
                       </span>
                     </label>
                   );

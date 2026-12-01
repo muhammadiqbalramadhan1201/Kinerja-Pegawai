@@ -1,10 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   CalendarClock,
+  CheckCircle2,
   ClipboardCheck,
+  Eye,
+  EyeOff,
   FileCheck2,
   FolderKanban,
+  KeyRound,
   Printer,
   ShieldCheck,
   Users,
@@ -35,6 +39,7 @@ import {
   YearlyRapotChart,
   YearlyRapotPoint,
 } from '../ui/DashboardCharts';
+import { Modal } from '../ui/Modal';
 import { StatusText } from '../ui/StatusText';
 
 interface DashboardViewProps {
@@ -49,6 +54,7 @@ interface DashboardViewProps {
   rabs: RabItem[];
   submissionWindows: SubmissionWindows;
   onNavigate: (section: NavSection, employeeId?: string) => void;
+  onUpdateEmployee: (id: string, data: Partial<Omit<Employee, 'id'>>) => void;
 }
 
 export function DashboardView({
@@ -63,13 +69,72 @@ export function DashboardView({
   rabs,
   submissionWindows,
   onNavigate,
+  onUpdateEmployee,
 }: DashboardViewProps) {
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [pwModalOpen, setPwModalOpen] = useState(false);
+  const [oldPass, setOldPass] = useState('');
+  const [newPass, setNewPass] = useState('');
+  const [confirmPass, setConfirmPass] = useState('');
+  const [showPw, setShowPw] = useState(false);
+  const [pwError, setPwError] = useState('');
+  const [pwSuccess, setPwSuccess] = useState('');
 
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 15000);
     return () => window.clearInterval(id);
   }, []);
+
+  const handleOpenPwModal = () => {
+    setOldPass('');
+    setNewPass('');
+    setConfirmPass('');
+    setPwError('');
+    setPwSuccess('');
+    setShowPw(false);
+    setPwModalOpen(true);
+  };
+
+  const handleSaveEmployeePassword = (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwError('');
+    setPwSuccess('');
+
+    if (!oldPass || !newPass || !confirmPass) {
+      setPwError('Lengkapi seluruh kolom perubahan password.');
+      return;
+    }
+
+    if (oldPass !== activeEmployee.password) {
+      setPwError('Password lama tidak sesuai.');
+      return;
+    }
+
+    if (newPass.length < 2) {
+      setPwError(
+        'Password baru minimal 2 karakter (huruf/angka/kombinasi bebas).',
+      );
+      return;
+    }
+
+    if (newPass !== confirmPass) {
+      setPwError('Konfirmasi password baru tidak cocok.');
+      return;
+    }
+
+    if (newPass === oldPass) {
+      setPwError('Password baru tidak boleh sama dengan password lama.');
+      return;
+    }
+
+    onUpdateEmployee(activeEmployee.id, { password: newPass });
+    setOldPass('');
+    setNewPass('');
+    setConfirmPass('');
+    setPwSuccess(
+      'Password akun berhasil diubah dan otomatis tersinkron ke Data Pegawai.',
+    );
+  };
 
   const periodKpis = kpis.filter((k) => k.periode === periode);
   const periodProkers = prokers.filter((p) => p.periode === periode);
@@ -166,8 +231,8 @@ export function DashboardView({
               Ahlan wa Sahlan, {activeEmployee.nama}
             </h1>
             <p className="mt-1 text-sm text-slate-500">
-              NIY {activeEmployee.niy} · {activeEmployee.jabatan} ·{' '}
-              {activeEmployee.jenisPegawai}
+              {activeEmployee.niy ? `NIY ${activeEmployee.niy} · ` : ''}
+              {activeEmployee.jabatan} · {activeEmployee.jenisPegawai}
               {activeEmployee.isPenilai && (
                 <span className="ml-2 inline-flex items-center gap-1 font-semibold text-blue-800">
                   <ShieldCheck className="w-3.5 h-3.5" /> Penilai Kinerja
@@ -204,6 +269,14 @@ export function DashboardView({
             >
               <Printer className="w-4 h-4" />
               Rapot Saya
+            </button>
+            <button
+              type="button"
+              onClick={handleOpenPwModal}
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap"
+            >
+              <KeyRound className="w-4 h-4 text-blue-800" />
+              Ganti Password
             </button>
           </div>
         </div>
@@ -479,7 +552,11 @@ export function DashboardView({
                               {emp.nama}
                             </p>
                             <p className="text-xs text-slate-500">
-                              <span className="font-mono">{emp.niy}</span> ·{' '}
+                              {emp.niy ? (
+                                <>
+                                  <span className="font-mono">{emp.niy}</span> ·{' '}
+                                </>
+                              ) : null}
                               {emp.jabatan}
                             </p>
                           </td>
@@ -605,6 +682,120 @@ export function DashboardView({
             </button>
           </div>
         </div>
+
+        <Modal
+          isOpen={pwModalOpen}
+          onClose={() => setPwModalOpen(false)}
+          title="Ganti Password Akun Pegawai"
+          subtitle={`Username: @${activeEmployee.username}${
+            activeEmployee.niy ? ` · NIY: ${activeEmployee.niy}` : ''
+          }`}
+          size="md"
+        >
+          <form onSubmit={handleSaveEmployeePassword} className="space-y-4">
+            {pwError && (
+              <div
+                role="alert"
+                className="p-3 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-lg"
+              >
+                {pwError}
+              </div>
+            )}
+            {pwSuccess && (
+              <div
+                role="status"
+                className="p-3 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg flex items-start gap-2"
+              >
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{pwSuccess}</span>
+              </div>
+            )}
+
+            <div>
+              <label
+                htmlFor="dash-old-pass"
+                className="block text-xs font-medium text-slate-700 mb-1"
+              >
+                Password Lama
+              </label>
+              <div className="relative">
+                <input
+                  id="dash-old-pass"
+                  type={showPw ? 'text' : 'password'}
+                  value={oldPass}
+                  onChange={(e) => setOldPass(e.target.value)}
+                  placeholder="Masukkan password saat ini"
+                  className="w-full px-3.5 py-2 pr-10 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPw((prev) => !prev)}
+                  aria-label={
+                    showPw ? 'Sembunyikan password' : 'Tampilkan password'
+                  }
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                >
+                  {showPw ? (
+                    <EyeOff className="w-4 h-4" />
+                  ) : (
+                    <Eye className="w-4 h-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="dash-new-pass"
+                className="block text-xs font-medium text-slate-700 mb-1"
+              >
+                Password Baru (Minimal 2 Karakter)
+              </label>
+              <input
+                id="dash-new-pass"
+                type={showPw ? 'text' : 'password'}
+                value={newPass}
+                onChange={(e) => setNewPass(e.target.value)}
+                placeholder="Minimal 2 karakter (huruf/angka bebas)"
+                className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="dash-confirm-pass"
+                className="block text-xs font-medium text-slate-700 mb-1"
+              >
+                Konfirmasi Password Baru
+              </label>
+              <input
+                id="dash-confirm-pass"
+                type={showPw ? 'text' : 'password'}
+                value={confirmPass}
+                onChange={(e) => setConfirmPass(e.target.value)}
+                placeholder="Ulangi password baru"
+                className="w-full px-3.5 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
+              />
+            </div>
+
+            <div className="pt-2 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPwModalOpen(false)}
+                className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+              >
+                Tutup
+              </button>
+              <button
+                type="submit"
+                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900"
+              >
+                <KeyRound className="w-4 h-4" />
+                Simpan Password
+              </button>
+            </div>
+          </form>
+        </Modal>
       </div>
     );
   }
@@ -878,7 +1069,11 @@ export function DashboardView({
                         )}
                       </p>
                       <p className="text-xs text-slate-500">
-                        <span className="font-mono">{emp.niy}</span> ·{' '}
+                        {emp.niy ? (
+                          <>
+                            <span className="font-mono">{emp.niy}</span> ·{' '}
+                          </>
+                        ) : null}
                         {emp.jabatan}
                       </p>
                     </td>

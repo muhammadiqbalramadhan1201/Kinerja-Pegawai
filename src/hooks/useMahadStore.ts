@@ -4,6 +4,7 @@ import {
   AppSettings,
   Employee,
   EvaluationSummary,
+  JenisPegawai,
   KpiItem,
   LpjItem,
   MahadDatabase,
@@ -14,22 +15,61 @@ import {
 } from '../types';
 import { generateId } from '../utils/calculations';
 
-const STORAGE_KEY = 'mahad_annama_kinerja_db_v1';
+const LEGACY_STORAGE_KEY = 'mahad_annama_kinerja_db_v1';
+const STORAGE_KEY = 'mahad_annama_kinerja_db_v2';
+
+function normalizeJenisPegawai(
+  rawJenis?: string,
+  legacyStatus?: string,
+): JenisPegawai {
+  const candidate = (rawJenis || legacyStatus || '').trim();
+  const lower = candidate.toLowerCase();
+  if (lower === 'pegawai tetap yayasan' || lower === 'tetap') {
+    return 'Pegawai Tetap Yayasan';
+  }
+  if (lower === 'pegawai kontrak 1') {
+    return 'Pegawai Kontrak 1';
+  }
+  if (lower === 'pegawai kontrak 2' || lower === 'kontrak') {
+    return 'Pegawai Kontrak 2';
+  }
+  if (lower === 'freelance' || lower === 'magang / honorer') {
+    return 'Freelance';
+  }
+  return 'Pegawai Tetap Yayasan';
+}
 
 function loadDatabase(): MahadDatabase {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return INITIAL_MAHAD_DATA;
+    if (!raw) {
+      // Carry over custom logo / windows / RAB komponen from v1 if the user already customized them
+      const legacyRaw = localStorage.getItem(LEGACY_STORAGE_KEY);
+      if (legacyRaw) {
+        try {
+          const legacyParsed = JSON.parse(legacyRaw) as Partial<MahadDatabase>;
+          return {
+            ...INITIAL_MAHAD_DATA,
+            rabKomponens:
+              legacyParsed.rabKomponens ?? INITIAL_MAHAD_DATA.rabKomponens,
+            appSettings: {
+              ...INITIAL_MAHAD_DATA.appSettings,
+              customLogoUrl:
+                legacyParsed.appSettings?.customLogoUrl ??
+                INITIAL_MAHAD_DATA.appSettings.customLogoUrl,
+            },
+          };
+        } catch {
+          return INITIAL_MAHAD_DATA;
+        }
+      }
+      return INITIAL_MAHAD_DATA;
+    }
+
     const parsed = JSON.parse(raw) as Partial<MahadDatabase>;
     if (!parsed || !Array.isArray(parsed.employees)) {
       return INITIAL_MAHAD_DATA;
     }
-    const existingKpis = parsed.kpis ?? INITIAL_MAHAD_DATA.kpis;
-    const existingIds = new Set(existingKpis.map((k) => k.id));
-    const missingHistoricalKpis = INITIAL_MAHAD_DATA.kpis.filter(
-      (k) =>
-        k.periode !== 'Semester Ganjil 2026/2027' && !existingIds.has(k.id),
-    );
 
     const rawWin = parsed.submissionWindows as
       | (Partial<SubmissionWindows> & {
@@ -77,31 +117,42 @@ function loadDatabase(): MahadDatabase {
 
     return {
       employees: rawEmployees.map((emp) => {
+        const legacyEmp = emp as Employee & { statusPegawai?: string };
         const seedMatch = INITIAL_MAHAD_DATA.employees.find(
           (s) => s.id === emp.id,
         );
         const resolvedPenilai =
-          typeof emp.isPenilai === 'boolean'
-            ? emp.isPenilai
-            : emp.id === 'emp-1';
+          typeof emp.isPenilai === 'boolean' ? emp.isPenilai : false;
         const resolvedTargets = Array.isArray(emp.penilaiTargetIds)
           ? emp.penilaiTargetIds.filter((tid) => tid !== emp.id)
-          : resolvedPenilai
-            ? seedMatch?.penilaiTargetIds ??
-              rawEmployees.filter((x) => x.id !== emp.id).map((x) => x.id)
-            : [];
+          : [];
+        const resolvedJenis = normalizeJenisPegawai(
+          legacyEmp.jenisPegawai,
+          legacyEmp.statusPegawai,
+        );
+
+        const { statusPegawai: _removedStatus, ...cleanEmp } = legacyEmp;
+        void _removedStatus;
+
+        const cleanNiy = (emp.niy ?? '').trim();
         return {
-          ...emp,
+          ...cleanEmp,
+          niy: cleanNiy,
+          jenisPegawai: resolvedJenis,
           isPenilai: resolvedPenilai,
           penilaiTargetIds: resolvedTargets,
           username:
             emp.username ||
             seedMatch?.username ||
-            emp.niy.toLowerCase().replace(/[^a-z0-9]/g, ''),
+            (cleanNiy
+              ? cleanNiy.toLowerCase().replace(/[^a-z0-9]/g, '')
+              : '') ||
+            emp.nama.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12) ||
+            'pegawai',
           password: emp.password || seedMatch?.password || '123456',
         };
       }),
-      kpis: [...existingKpis, ...missingHistoricalKpis],
+      kpis: parsed.kpis ?? INITIAL_MAHAD_DATA.kpis,
       summaries: parsed.summaries ?? INITIAL_MAHAD_DATA.summaries,
       prokers: parsed.prokers ?? INITIAL_MAHAD_DATA.prokers,
       lpjs: parsed.lpjs ?? INITIAL_MAHAD_DATA.lpjs,
@@ -114,7 +165,17 @@ function loadDatabase(): MahadDatabase {
       })),
       rabKomponens: parsed.rabKomponens ?? INITIAL_MAHAD_DATA.rabKomponens,
       submissionWindows,
-      appSettings: parsed.appSettings ?? INITIAL_MAHAD_DATA.appSettings,
+      appSettings: {
+        customLogoUrl:
+          parsed.appSettings?.customLogoUrl ??
+          INITIAL_MAHAD_DATA.appSettings.customLogoUrl,
+        adminUsername:
+          parsed.appSettings?.adminUsername ||
+          INITIAL_MAHAD_DATA.appSettings.adminUsername,
+        adminPassword:
+          parsed.appSettings?.adminPassword ||
+          INITIAL_MAHAD_DATA.appSettings.adminPassword,
+      },
     };
   } catch {
     return INITIAL_MAHAD_DATA;
@@ -131,11 +192,6 @@ export function useMahadStore() {
       // Ignore storage quota errors cleanly
     }
   }, [db]);
-
-  const resetToDefault = () => {
-    setDb(INITIAL_MAHAD_DATA);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(INITIAL_MAHAD_DATA));
-  };
 
   // Employee CRUD
   const addEmployee = (data: Omit<Employee, 'id'>) => {
@@ -206,6 +262,7 @@ export function useMahadStore() {
       bobot: Number(data.bobot),
       realisasi: data.realisasi ?? '',
       catatanPegawai: data.catatanPegawai ?? '',
+      tautanDokumentasi: data.tautanDokumentasi ?? '',
       skor: null,
       catatanPenilai: '',
       statusPenilaian: 'Draft',
@@ -224,6 +281,7 @@ export function useMahadStore() {
       | 'id'
       | 'realisasi'
       | 'catatanPegawai'
+      | 'tautanDokumentasi'
       | 'skor'
       | 'catatanPenilai'
       | 'statusPenilaian'
@@ -243,6 +301,7 @@ export function useMahadStore() {
       bobot: Number(item.bobot),
       realisasi: '',
       catatanPegawai: '',
+      tautanDokumentasi: '',
       skor: null,
       catatanPenilai: '',
       statusPenilaian: 'Draft',
@@ -444,7 +503,6 @@ export function useMahadStore() {
 
   return {
     db,
-    resetToDefault,
     addEmployee,
     updateEmployee,
     deleteEmployee,

@@ -1,5 +1,14 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, Lock, LogIn, ShieldCheck, User } from 'lucide-react';
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  KeyRound,
+  Lock,
+  LogIn,
+  User,
+} from 'lucide-react';
 import { Employee, UserRole } from '../../types';
 import { MahadLogo } from '../ui/MahadLogo';
 
@@ -8,6 +17,7 @@ interface LoginViewProps {
   adminCredentials: { username: string; password: string };
   customLogoUrl?: string | null;
   onLoginSuccess: (role: UserRole, employeeId?: string) => void;
+  onChangeEmployeePassword: (employeeId: string, newPassword: string) => void;
 }
 
 export function LoginView({
@@ -15,16 +25,27 @@ export function LoginView({
   adminCredentials,
   customLogoUrl,
   onLoginSuccess,
+  onChangeEmployeePassword,
 }: LoginViewProps) {
   const [loginMode, setLoginMode] = useState<UserRole>('Admin');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
+  const [successMsg, setSuccessMsg] = useState('');
+
+  // Pegawai Change Password Mode (Halaman Awal)
+  const [changePassMode, setChangePassMode] = useState(false);
+  const [cpUsername, setCpUsername] = useState('');
+  const [cpOldPassword, setCpOldPassword] = useState('');
+  const [cpNewPassword, setCpNewPassword] = useState('');
+  const [cpConfirmPassword, setCpConfirmPassword] = useState('');
+  const [showCpPassword, setShowCpPassword] = useState(false);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    setSuccessMsg('');
 
     const cleanUsername = username.trim().toLowerCase();
     const cleanPassword = password;
@@ -46,11 +67,11 @@ export function LoginView({
       return;
     }
 
-    // Login Pegawai (matching username or NIY)
+    // Login Pegawai (matching username or non-empty NIY)
     const matchedEmployee = employees.find(
       (emp) =>
         emp.username.toLowerCase() === cleanUsername ||
-        emp.niy.toLowerCase() === cleanUsername,
+        (emp.niy.trim() !== '' && emp.niy.toLowerCase() === cleanUsername),
     );
 
     if (!matchedEmployee || matchedEmployee.password !== cleanPassword) {
@@ -61,233 +82,375 @@ export function LoginView({
     onLoginSuccess('Pegawai', matchedEmployee.id);
   };
 
-  const quickFillAdmin = () => {
-    setLoginMode('Admin');
-    setUsername(adminCredentials.username);
-    setPassword(adminCredentials.password);
+  const handleChangeEmployeePassword = (e: React.FormEvent) => {
+    e.preventDefault();
     setError('');
-  };
+    setSuccessMsg('');
 
-  const quickFillPegawai = (emp: Employee) => {
-    setLoginMode('Pegawai');
-    setUsername(emp.username);
-    setPassword(emp.password);
-    setError('');
+    const cleanIdentifier = cpUsername.trim().toLowerCase();
+    if (
+      !cleanIdentifier ||
+      !cpOldPassword ||
+      !cpNewPassword ||
+      !cpConfirmPassword
+    ) {
+      setError('Lengkapi seluruh kolom perubahan password.');
+      return;
+    }
+
+    const matchedEmployee = employees.find(
+      (emp) =>
+        emp.username.toLowerCase() === cleanIdentifier ||
+        (emp.niy.trim() !== '' && emp.niy.toLowerCase() === cleanIdentifier),
+    );
+
+    if (!matchedEmployee || matchedEmployee.password !== cpOldPassword) {
+      setError('Username / NIY atau password lama pegawai tidak sesuai.');
+      return;
+    }
+
+    if (cpNewPassword.length < 2) {
+      setError(
+        'Password baru minimal 2 karakter (huruf/angka/kombinasi bebas).',
+      );
+      return;
+    }
+
+    if (cpNewPassword !== cpConfirmPassword) {
+      setError('Konfirmasi password baru tidak cocok.');
+      return;
+    }
+
+    if (cpNewPassword === cpOldPassword) {
+      setError('Password baru tidak boleh sama dengan password lama.');
+      return;
+    }
+
+    onChangeEmployeePassword(matchedEmployee.id, cpNewPassword);
+    setSuccessMsg(
+      `Password untuk ${matchedEmployee.nama} berhasil diperbarui (tersinkron ke Data Pegawai). Silakan login dengan password baru.`,
+    );
+    setUsername(matchedEmployee.username);
+    setPassword('');
+    setCpUsername('');
+    setCpOldPassword('');
+    setCpNewPassword('');
+    setCpConfirmPassword('');
+    setChangePassMode(false);
   };
 
   return (
     <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 sm:p-6">
-      <div className="w-full max-w-4xl grid grid-cols-1 lg:grid-cols-12 bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-        {/* Left: Login Form */}
-        <div className="lg:col-span-7 p-6 sm:p-10 flex flex-col justify-between">
+      <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-sm">
+        <div className="flex items-center gap-3">
+          <MahadLogo
+            className="w-10 h-10 shrink-0"
+            customLogoUrl={customLogoUrl}
+          />
           <div>
-            <div className="flex items-center gap-3">
-              <MahadLogo
-                className="w-10 h-10 shrink-0"
-                customLogoUrl={customLogoUrl}
-              />
-              <div>
-                <p className="text-xs font-semibold text-blue-800">
-                  Yayasan Pendidikan Islam An-Nama'
-                </p>
-                <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-                  Aplikasi Kinerja Ma'had An-Nama'
-                </h1>
+            <p className="text-xs font-semibold text-blue-800">
+              Yayasan Pendidikan Islam An-Nama'
+            </p>
+            <h1 className="text-xl font-bold text-slate-900 tracking-tight">
+              Aplikasi Kinerja Ma'had An-Nama'
+            </h1>
+          </div>
+        </div>
+
+        <div className="mt-7">
+          <p className="text-xs font-medium text-slate-500 mb-2">
+            Pilih Jalur Login
+          </p>
+          <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-lg">
+            <button
+              type="button"
+              onClick={() => {
+                setLoginMode('Admin');
+                setChangePassMode(false);
+                setError('');
+                setSuccessMsg('');
+              }}
+              className={`py-2 px-3 text-sm font-semibold rounded-md transition-colors ${
+                loginMode === 'Admin'
+                  ? 'bg-white text-blue-900 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Login Admin
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setLoginMode('Pegawai');
+                setChangePassMode(false);
+                setError('');
+                setSuccessMsg('');
+              }}
+              className={`py-2 px-3 text-sm font-semibold rounded-md transition-colors ${
+                loginMode === 'Pegawai'
+                  ? 'bg-white text-blue-900 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Login Pegawai
+            </button>
+          </div>
+        </div>
+
+        {loginMode === 'Pegawai' && changePassMode ? (
+          <form
+            onSubmit={handleChangeEmployeePassword}
+            className="mt-6 space-y-4"
+          >
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <KeyRound className="w-4 h-4 text-blue-800" />
+                <h2 className="text-sm font-semibold text-slate-900">
+                  Ganti Password Pegawai
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setChangePassMode(false);
+                  setError('');
+                }}
+                className="inline-flex items-center gap-1 text-xs font-medium text-blue-800 hover:underline"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                Kembali Login
+              </button>
+            </div>
+
+            {error && (
+              <div
+                role="alert"
+                className="p-3 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-lg"
+              >
+                {error}
+              </div>
+            )}
+
+            <div>
+              <label
+                htmlFor="cp-username"
+                className="block text-xs font-medium text-slate-700 mb-1.5"
+              >
+                Username atau NIY Pegawai
+              </label>
+              <div className="relative">
+                <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  id="cp-username"
+                  type="text"
+                  value={cpUsername}
+                  onChange={(e) => setCpUsername(e.target.value)}
+                  placeholder="Masukkan username atau NIY pegawai"
+                  className="w-full pl-10 pr-4 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
+                />
               </div>
             </div>
 
-            <div className="mt-7">
-              <p className="text-xs font-medium text-slate-500 mb-2">
-                Pilih Jalur Login
-              </p>
-              <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-lg">
+            <div>
+              <label
+                htmlFor="cp-old-pass"
+                className="block text-xs font-medium text-slate-700 mb-1.5"
+              >
+                Password Lama
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  id="cp-old-pass"
+                  type={showCpPassword ? 'text' : 'password'}
+                  value={cpOldPassword}
+                  onChange={(e) => setCpOldPassword(e.target.value)}
+                  placeholder="Masukkan password saat ini"
+                  className="w-full pl-10 pr-10 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
+                />
                 <button
                   type="button"
-                  onClick={() => {
-                    setLoginMode('Admin');
-                    setError('');
-                  }}
-                  className={`py-2 px-3 text-sm font-semibold rounded-md transition-colors ${
+                  onClick={() => setShowCpPassword((prev) => !prev)}
+                  aria-label={
+                    showCpPassword
+                      ? 'Sembunyikan password'
+                      : 'Tampilkan password'
+                  }
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                >
+                  {showCpPassword ? (
+                    <EyeOff className="w-4 h-4" />
+                  ) : (
+                    <Eye className="w-4 h-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="cp-new-pass"
+                className="block text-xs font-medium text-slate-700 mb-1.5"
+              >
+                Password Baru (Minimal 2 Karakter)
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  id="cp-new-pass"
+                  type={showCpPassword ? 'text' : 'password'}
+                  value={cpNewPassword}
+                  onChange={(e) => setCpNewPassword(e.target.value)}
+                  placeholder="Minimal 2 karakter (huruf/angka bebas)"
+                  className="w-full pl-10 pr-4 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="cp-confirm-pass"
+                className="block text-xs font-medium text-slate-700 mb-1.5"
+              >
+                Konfirmasi Password Baru
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  id="cp-confirm-pass"
+                  type={showCpPassword ? 'text' : 'password'}
+                  value={cpConfirmPassword}
+                  onChange={(e) => setCpConfirmPassword(e.target.value)}
+                  placeholder="Ulangi password baru"
+                  className="w-full pl-10 pr-4 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
+                />
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-blue-800 rounded-lg hover:bg-blue-900 transition-colors"
+            >
+              <KeyRound className="w-4 h-4" />
+              Simpan Password Baru
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+            {error && (
+              <div
+                role="alert"
+                className="p-3 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-lg"
+              >
+                {error}
+              </div>
+            )}
+
+            {successMsg && (
+              <div
+                role="status"
+                className="p-3 text-xs font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg flex items-start gap-2"
+              >
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{successMsg}</span>
+              </div>
+            )}
+
+            <div>
+              <label
+                htmlFor="login-username"
+                className="block text-xs font-medium text-slate-700 mb-1.5"
+              >
+                {loginMode === 'Admin'
+                  ? 'Username Admin'
+                  : 'Username atau NIY Pegawai'}
+              </label>
+              <div className="relative">
+                <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  id="login-username"
+                  type="text"
+                  autoComplete="username"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value)}
+                  placeholder={
                     loginMode === 'Admin'
-                      ? 'bg-white text-blue-900 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Login Admin
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLoginMode('Pegawai');
-                    setError('');
-                  }}
-                  className={`py-2 px-3 text-sm font-semibold rounded-md transition-colors ${
-                    loginMode === 'Pegawai'
-                      ? 'bg-white text-blue-900 shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Login Pegawai
-                </button>
+                      ? 'Masukkan username admin'
+                      : 'Masukkan username atau NIY pegawai'
+                  }
+                  className="w-full pl-10 pr-4 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
+                />
               </div>
             </div>
 
-            <form onSubmit={handleSubmit} className="mt-6 space-y-4">
-              {error && (
-                <div
-                  role="alert"
-                  className="p-3 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-lg"
-                >
-                  {error}
-                </div>
-              )}
-
-              <div>
-                <label
-                  htmlFor="login-username"
-                  className="block text-xs font-medium text-slate-700 mb-1.5"
-                >
-                  {loginMode === 'Admin'
-                    ? 'Username Admin'
-                    : 'Username atau NIY Pegawai'}
-                </label>
-                <div className="relative">
-                  <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    id="login-username"
-                    type="text"
-                    autoComplete="username"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    placeholder={
-                      loginMode === 'Admin'
-                        ? 'Masukkan username admin'
-                        : 'Contoh: ahmad.fauzan atau m.rizky'
-                    }
-                    className="w-full pl-10 pr-4 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
-                  />
-                </div>
-              </div>
-
-              <div>
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
                 <label
                   htmlFor="login-password"
-                  className="block text-xs font-medium text-slate-700 mb-1.5"
+                  className="block text-xs font-medium text-slate-700"
                 >
                   Password
                 </label>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-                  <input
-                    id="login-password"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete="current-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Masukkan password"
-                    className="w-full pl-10 pr-10 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
-                  />
+                {loginMode === 'Pegawai' && (
                   <button
                     type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={
-                      showPassword
-                        ? 'Sembunyikan password'
-                        : 'Tampilkan password'
-                    }
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
+                    onClick={() => {
+                      setChangePassMode(true);
+                      setCpUsername(username);
+                      setError('');
+                      setSuccessMsg('');
+                    }}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-blue-800 hover:underline"
                   >
-                    {showPassword ? (
-                      <EyeOff className="w-4 h-4" />
-                    ) : (
-                      <Eye className="w-4 h-4" />
-                    )}
+                    <KeyRound className="w-3 h-3" />
+                    Ganti Password Pegawai
                   </button>
-                </div>
+                )}
               </div>
-
-              <button
-                type="submit"
-                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-blue-800 rounded-lg hover:bg-blue-900 transition-colors"
-              >
-                <LogIn className="w-4 h-4" />
-                Masuk sebagai {loginMode}
-              </button>
-            </form>
-          </div>
-
-          <p className="mt-8 text-xs text-slate-400">
-            Pegawai yang ditunjuk Admin sebagai Penilai otomatis mendapatkan
-            akses Penilaian Kinerja setelah login sebagai Pegawai.
-          </p>
-        </div>
-
-        {/* Right: Quick Demo Account Reference */}
-        <div className="lg:col-span-5 bg-slate-50 border-t lg:border-t-0 lg:border-l border-slate-200 p-6 sm:p-8 flex flex-col justify-between">
-          <div>
-            <h2 className="text-sm font-semibold text-slate-900">
-              Daftar Akun Uji Coba
-            </h2>
-            <p className="mt-1 text-xs text-slate-500">
-              Klik salah satu akun di bawah untuk mengisi username & password
-              secara otomatis.
-            </p>
-
-            <div className="mt-5 space-y-4">
-              <div>
-                <p className="text-[11px] font-semibold text-slate-500 mb-2">
-                  Jalur 1: Administrator
-                </p>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  id="login-password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Masukkan password"
+                  className="w-full pl-10 pr-10 py-2.5 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
+                />
                 <button
                   type="button"
-                  onClick={quickFillAdmin}
-                  className="w-full text-left p-3 bg-white border border-slate-200 rounded-lg hover:border-blue-700 transition-colors"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={
+                    showPassword ? 'Sembunyikan password' : 'Tampilkan password'
+                  }
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700"
                 >
-                  <p className="text-xs font-semibold text-slate-900">
-                    Admin Lembaga Ma'had
-                  </p>
-                  <p className="mt-1 text-[11px] font-mono text-slate-600">
-                    user: {adminCredentials.username} · pass:{' '}
-                    {adminCredentials.password}
-                  </p>
+                  {showPassword ? (
+                    <EyeOff className="w-4 h-4" />
+                  ) : (
+                    <Eye className="w-4 h-4" />
+                  )}
                 </button>
               </div>
-
-              <div>
-                <p className="text-[11px] font-semibold text-slate-500 mb-2">
-                  Jalur 2: Pegawai (Pengisi Proker & LPJ)
-                </p>
-                <div className="space-y-2 max-h-[300px] overflow-y-auto pr-1">
-                  {employees.map((emp) => (
-                    <button
-                      key={emp.id}
-                      type="button"
-                      onClick={() => quickFillPegawai(emp)}
-                      className="w-full text-left p-3 bg-white border border-slate-200 rounded-lg hover:border-blue-700 transition-colors"
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="text-xs font-semibold text-slate-900 truncate">
-                          {emp.nama}
-                        </p>
-                        {emp.isPenilai && (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-800 shrink-0">
-                            <ShieldCheck className="w-3 h-3" />
-                            Penilai
-                          </span>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-slate-500">{emp.jabatan}</p>
-                      <p className="mt-1 text-[11px] font-mono text-slate-600">
-                        user: {emp.username} · pass: {emp.password}
-                      </p>
-                    </button>
-                  ))}
-                </div>
-              </div>
             </div>
-          </div>
-        </div>
+
+            <button
+              type="submit"
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-blue-800 rounded-lg hover:bg-blue-900 transition-colors"
+            >
+              <LogIn className="w-4 h-4" />
+              Masuk sebagai {loginMode}
+            </button>
+          </form>
+        )}
+
+        <p className="mt-6 text-xs text-slate-400 leading-relaxed">
+          Pegawai yang ditunjuk Admin sebagai Penilai otomatis mendapatkan
+          akses Penilaian Kinerja setelah login sebagai Pegawai.
+        </p>
       </div>
     </div>
   );
 }
+

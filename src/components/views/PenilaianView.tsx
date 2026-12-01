@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
+  ExternalLink,
   FileText,
   FolderKanban,
   Info,
@@ -311,8 +312,12 @@ export function PenilaianView({
             })}
           </select>
           <p className="mt-1.5 text-xs text-slate-500">
-            NIY <span className="font-mono">{effectiveEmployee.niy}</span> ·{' '}
-            {effectiveEmployee.jenisPegawai} · {effectiveEmployee.statusPegawai}
+            {effectiveEmployee.niy ? (
+              <>
+                NIY <span className="font-mono">{effectiveEmployee.niy}</span> ·{' '}
+              </>
+            ) : null}
+            {effectiveEmployee.jabatan} · {effectiveEmployee.jenisPegawai}
           </p>
         </div>
 
@@ -425,6 +430,19 @@ export function PenilaianView({
                             <p className="mt-1 text-slate-500">
                               Catatan: {item.catatanPegawai}
                             </p>
+                          )}
+                          {item.tautanDokumentasi && (
+                            <div className="mt-2">
+                              <a
+                                href={item.tautanDokumentasi}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="inline-flex items-center gap-1 text-xs font-medium text-blue-800 hover:underline break-all"
+                              >
+                                Lampiran / Tautan Dokumentasi
+                                <ExternalLink className="w-3 h-3 shrink-0" />
+                              </a>
+                            </div>
                           )}
                         </div>
                       </div>
