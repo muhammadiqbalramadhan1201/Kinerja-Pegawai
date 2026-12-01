@@ -1,6 +1,6 @@
-import { KpiItem, SubmissionWindowSchedule } from '../types';
+import { AppSettings, KpiItem, SubmissionWindowSchedule } from '../types';
 
-export const PERIODES = [
+export const PERIODES_6_BULAN = [
   'Semester Ganjil 2026/2027',
   'Semester Genap 2025/2026',
   'Semester Ganjil 2025/2026',
@@ -8,9 +8,40 @@ export const PERIODES = [
   'Semester Genap 2023/2024',
 ] as const;
 
+export const PERIODES_3_BULAN = [
+  'Triwulan IV 2026 (Okt–Des 2026)',
+  'Triwulan III 2026 (Jul–Sep 2026)',
+  'Triwulan II 2026 (Apr–Jun 2026)',
+  'Triwulan I 2026 (Jan–Mar 2026)',
+  'Triwulan IV 2025 (Okt–Des 2025)',
+  'Triwulan III 2025 (Jul–Sep 2025)',
+  'Triwulan II 2025 (Apr–Jun 2025)',
+  'Triwulan I 2025 (Jan–Mar 2025)',
+] as const;
+
+export const PERIODES = PERIODES_6_BULAN;
+
+export function getPeriodesBySettings(
+  appSettings: Pick<
+    AppSettings,
+    'periodeInterval' | 'customPeriodes3Bulan' | 'customPeriodes6Bulan'
+  >,
+): string[] {
+  const interval = appSettings.periodeInterval ?? '6bulan';
+  const defaults =
+    interval === '3bulan' ? [...PERIODES_3_BULAN] : [...PERIODES_6_BULAN];
+  const customs =
+    interval === '3bulan'
+      ? (appSettings.customPeriodes3Bulan ?? [])
+      : (appSettings.customPeriodes6Bulan ?? []);
+  return Array.from(new Set([...customs, ...defaults]));
+}
+
 export function extractAcademicYear(periode: string): string {
-  const match = periode.match(/\d{4}\/\d{4}/);
-  return match ? match[0] : periode;
+  const academicMatch = periode.match(/\d{4}\/\d{4}/);
+  if (academicMatch) return academicMatch[0];
+  const yearMatch = periode.match(/\b(20\d{2})\b/);
+  return yearMatch ? yearMatch[1] : periode;
 }
 
 export function formatRupiah(amount: number): string {

@@ -25,7 +25,6 @@ import {
   UserRole,
 } from '../../types';
 import {
-  PERIODES,
   calculateEmployeeKpiMetrics,
   extractAcademicYear,
   formatDateTimeIndo,
@@ -41,11 +40,13 @@ import {
 } from '../ui/DashboardCharts';
 import { Modal } from '../ui/Modal';
 import { StatusText } from '../ui/StatusText';
+import { WindowStatusBadge } from '../ui/WindowStatusBadge';
 
 interface DashboardViewProps {
   role: UserRole;
   activeEmployee: Employee;
   periode: string;
+  availablePeriodes: string[];
   employees: Employee[];
   kpis: KpiItem[];
   summaries: EvaluationSummary[];
@@ -61,6 +62,7 @@ export function DashboardView({
   role,
   activeEmployee,
   periode,
+  availablePeriodes,
   employees,
   kpis,
   summaries,
@@ -144,7 +146,7 @@ export function DashboardView({
   const yearlyRapotData: YearlyRapotPoint[] = useMemo(() => {
     const allYears = Array.from(
       new Set([
-        ...PERIODES.map((p) => extractAcademicYear(p)),
+        ...availablePeriodes.map((p) => extractAcademicYear(p)),
         ...kpis
           .filter((k) => k.employeeId === activeEmployee.id)
           .map((k) => extractAcademicYear(k.periode)),
@@ -155,7 +157,7 @@ export function DashboardView({
       const yearPeriodNames = Array.from(
         new Set(
           [
-            ...PERIODES,
+            ...availablePeriodes,
             ...kpis.map((k) => k.periode),
           ].filter((p) => extractAcademicYear(p) === year),
         ),
@@ -187,7 +189,7 @@ export function DashboardView({
         periodCount: periodScores.length,
       };
     });
-  }, [kpis, activeEmployee.id]);
+  }, [availablePeriodes, kpis, activeEmployee.id]);
 
   if (role === 'Pegawai') {
     const myKpis = periodKpis.filter((k) => k.employeeId === activeEmployee.id);
@@ -253,10 +255,17 @@ export function DashboardView({
             )}
             <button
               type="button"
-              onClick={() => onNavigate('proker_lpj')}
+              onClick={() => onNavigate('proker')}
               className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap"
             >
-              Isi Proker & LPJ
+              Program Kerja
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('lpj')}
+              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap"
+            >
+              LPJ Kegiatan
             </button>
             <button
               type="button"
@@ -376,13 +385,13 @@ export function DashboardView({
                   key: 'proker',
                   label: 'Program Kerja (Proker)',
                   schedule: submissionWindows.proker,
-                  targetSection: 'proker_lpj' as NavSection,
+                  targetSection: 'proker' as NavSection,
                 },
                 {
                   key: 'lpj',
                   label: 'Laporan Pertanggungjawaban (LPJ)',
                   schedule: submissionWindows.lpj,
-                  targetSection: 'proker_lpj' as NavSection,
+                  targetSection: 'lpj' as NavSection,
                 },
                 {
                   key: 'rab',
@@ -398,17 +407,9 @@ export function DashboardView({
                       <p className="text-sm font-semibold text-slate-900">
                         {win.label}
                       </p>
-                      <span
-                        className={`text-xs font-semibold shrink-0 ${
-                          rt.state === 'open'
-                            ? 'text-red-600'
-                            : rt.state === 'upcoming'
-                              ? 'text-blue-800'
-                              : 'text-slate-500'
-                        }`}
-                      >
+                      <WindowStatusBadge className="shrink-0">
                         {rt.badgeLabel}
-                      </span>
+                      </WindowStatusBadge>
                     </div>
 
                     <p className="text-xs text-slate-600">
@@ -424,31 +425,27 @@ export function DashboardView({
 
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                       {rt.state === 'upcoming' && (
-                        <div className="space-y-0.5 text-slate-700 tabular-nums">
-                          <p>
-                            Dibuka dalam:{' '}
-                            <strong className="text-blue-800">
-                              Kurang {formatHoursCountdown(rt.msToOpen)}
-                            </strong>
-                          </p>
-                          <p>
-                            Ditutup dalam:{' '}
-                            <strong className="text-slate-900">
-                              Kurang {formatHoursCountdown(rt.msToClose)}
-                            </strong>
-                          </p>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <WindowStatusBadge>
+                            Kurang {formatHoursCountdown(rt.msToOpen)} lagi
+                            dibuka
+                          </WindowStatusBadge>
+                          <WindowStatusBadge>
+                            Kurang {formatHoursCountdown(rt.msToClose)} lagi
+                            ditutup
+                          </WindowStatusBadge>
                         </div>
                       )}
                       {rt.state === 'open' && (
-                        <p className="text-red-600 font-semibold tabular-nums">
-                          Batas akhir: Kurang {formatHoursCountdown(rt.msToClose)}{' '}
-                          lagi ditutup
-                        </p>
+                        <WindowStatusBadge>
+                          Kurang {formatHoursCountdown(rt.msToClose)} lagi
+                          ditutup
+                        </WindowStatusBadge>
                       )}
                       {rt.state === 'closed' && (
-                        <p className="text-slate-500">
-                          Pengisian saat ini tidak dibuka.
-                        </p>
+                        <WindowStatusBadge>
+                          Pengisian Ditutup
+                        </WindowStatusBadge>
                       )}
 
                       {rt.isOpenNow && (
@@ -672,14 +669,24 @@ export function DashboardView({
                 </div>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('proker_lpj')}
-              className="mt-6 w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900 transition-colors"
-            >
-              <FolderKanban className="w-4 h-4" />
-              Isi / Kelola Proker & LPJ Saya
-            </button>
+            <div className="mt-6 grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                onClick={() => onNavigate('proker')}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900 transition-colors"
+              >
+                <FolderKanban className="w-3.5 h-3.5 shrink-0" />
+                Proker Saya
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('lpj')}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900 transition-colors"
+              >
+                <FileCheck2 className="w-3.5 h-3.5 shrink-0" />
+                LPJ Saya
+              </button>
+            </div>
           </div>
         </div>
 
@@ -1205,7 +1212,7 @@ export function DashboardView({
                         </div>
                         <button
                           type="button"
-                          onClick={() => onNavigate('proker_lpj')}
+                          onClick={() => onNavigate('proker')}
                           className="text-xs font-medium text-blue-800 hover:underline shrink-0"
                         >
                           Pantau
@@ -1230,7 +1237,7 @@ export function DashboardView({
                         </div>
                         <button
                           type="button"
-                          onClick={() => onNavigate('proker_lpj')}
+                          onClick={() => onNavigate('lpj')}
                           className="text-xs font-medium text-blue-800 hover:underline shrink-0"
                         >
                           Pantau

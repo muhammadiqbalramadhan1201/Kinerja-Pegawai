@@ -175,6 +175,23 @@ function loadDatabase(): MahadDatabase {
         adminPassword:
           parsed.appSettings?.adminPassword ||
           INITIAL_MAHAD_DATA.appSettings.adminPassword,
+        periodeInterval:
+          parsed.appSettings?.periodeInterval === '3bulan'
+            ? '3bulan'
+            : '6bulan',
+        activePeriode:
+          parsed.appSettings?.activePeriode ||
+          INITIAL_MAHAD_DATA.appSettings.activePeriode,
+        customPeriodes3Bulan: Array.isArray(
+          parsed.appSettings?.customPeriodes3Bulan,
+        )
+          ? parsed.appSettings.customPeriodes3Bulan
+          : [],
+        customPeriodes6Bulan: Array.isArray(
+          parsed.appSettings?.customPeriodes6Bulan,
+        )
+          ? parsed.appSettings.customPeriodes6Bulan
+          : [],
       },
     };
   } catch {

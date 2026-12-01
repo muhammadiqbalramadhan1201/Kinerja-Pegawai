@@ -21,7 +21,8 @@ import {
   UserRole,
 } from '../../types';
 import {
-  PERIODES,
+  PERIODES_3_BULAN,
+  PERIODES_6_BULAN,
   calculateWeightedScore,
   formatDateTimeIndo,
   formatHoursCountdown,
@@ -30,11 +31,13 @@ import {
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Modal } from '../ui/Modal';
 import { StatusText } from '../ui/StatusText';
+import { WindowStatusBadge } from '../ui/WindowStatusBadge';
 
 interface KpiViewProps {
   role: UserRole;
   activeEmployee: Employee;
   periode: string;
+  availablePeriodes: string[];
   employees: Employee[];
   kpis: KpiItem[];
   submissionWindows: SubmissionWindows;
@@ -90,6 +93,7 @@ export function KpiView({
   role,
   activeEmployee,
   periode,
+  availablePeriodes,
   employees,
   kpis,
   submissionWindows,
@@ -188,10 +192,18 @@ export function KpiView({
   // Delete confirmation
   const [deleteTarget, setDeleteTarget] = useState<KpiItem | null>(null);
 
-  // Copy KPI Tahun Lalu Modal (Admin)
+  // Copy KPI Periode Lalu Modal (Admin)
   const pastPeriodOptions = useMemo(
-    () => PERIODES.filter((p) => p !== periode),
-    [periode],
+    () =>
+      Array.from(
+        new Set([
+          ...availablePeriodes,
+          ...PERIODES_6_BULAN,
+          ...PERIODES_3_BULAN,
+          ...kpis.map((k) => k.periode),
+        ]),
+      ).filter((p) => p !== periode),
+    [availablePeriodes, kpis, periode],
   );
   const [copyModalOpen, setCopyModalOpen] = useState(false);
   const [copySourcePeriode, setCopySourcePeriode] = useState<string>(
@@ -470,20 +482,22 @@ export function KpiView({
               </strong>
             </span>
           </div>
-          <span className="font-semibold text-slate-700 shrink-0">
-            Status:{' '}
+          <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+            <span className="font-semibold text-slate-700">Status:</span>
             {kpiRuntime.isOpenNow ? (
-              <span className="text-red-600">
-                Dibuka (Kurang {formatHoursCountdown(kpiRuntime.msToClose)})
-              </span>
+              <WindowStatusBadge>
+                Sedang Dibuka · Kurang{' '}
+                {formatHoursCountdown(kpiRuntime.msToClose)} lagi ditutup
+              </WindowStatusBadge>
             ) : kpiRuntime.state === 'upcoming' ? (
-              <span className="text-blue-800">
-                Segera Dibuka ({formatHoursCountdown(kpiRuntime.msToOpen)})
-              </span>
+              <WindowStatusBadge>
+                Menunggu Dibuka · Kurang{' '}
+                {formatHoursCountdown(kpiRuntime.msToOpen)} lagi dibuka
+              </WindowStatusBadge>
             ) : (
-              <span className="text-slate-500">{kpiRuntime.badgeLabel}</span>
+              <WindowStatusBadge>{kpiRuntime.badgeLabel}</WindowStatusBadge>
             )}
-          </span>
+          </div>
         </div>
       )}
 
@@ -491,38 +505,45 @@ export function KpiView({
       {isViewingOwnKpi && !kpiRuntime.isOpenNow && (
         <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex items-center gap-3 text-xs font-medium text-amber-900">
           <Lock className="w-4 h-4 shrink-0" />
-          <span>
+          <div className="flex flex-wrap items-center gap-1.5 leading-relaxed">
             {kpiRuntime.state === 'upcoming' ? (
               <>
-                Pengisian realisasi KPI akan dibuka pada{' '}
-                <strong>
-                  {formatDateTimeIndo(submissionWindows.kpiRealisasi.startAt)}
-                </strong>{' '}
-                s/d{' '}
-                <strong>
-                  {formatDateTimeIndo(submissionWindows.kpiRealisasi.endAt)}
-                </strong>{' '}
-                (Kurang{' '}
-                <strong>{formatHoursCountdown(kpiRuntime.msToOpen)}</strong>{' '}
-                lagi dibuka, kurang{' '}
-                <strong>{formatHoursCountdown(kpiRuntime.msToClose)}</strong>{' '}
-                lagi ditutup).
+                <WindowStatusBadge>Menunggu Dibuka</WindowStatusBadge>
+                <span>
+                  Pengisian realisasi KPI dijadwalkan pada{' '}
+                  <strong>
+                    {formatDateTimeIndo(submissionWindows.kpiRealisasi.startAt)}
+                  </strong>{' '}
+                  s/d{' '}
+                  <strong>
+                    {formatDateTimeIndo(submissionWindows.kpiRealisasi.endAt)}
+                  </strong>
+                </span>
+                <WindowStatusBadge>
+                  Kurang {formatHoursCountdown(kpiRuntime.msToOpen)} lagi dibuka
+                </WindowStatusBadge>
+                <WindowStatusBadge>
+                  Kurang {formatHoursCountdown(kpiRuntime.msToClose)} lagi
+                  ditutup
+                </WindowStatusBadge>
               </>
             ) : (
               <>
-                Periode pengisian realisasi KPI saat ini sedang{' '}
-                <strong>{kpiRuntime.badgeLabel}</strong>. Hubungi Admin apabila
-                perlu membuka pengisian kembali.
+                <WindowStatusBadge>{kpiRuntime.badgeLabel}</WindowStatusBadge>
+                <span>
+                  Periode pengisian realisasi KPI saat ini sedang ditutup.
+                  Hubungi Admin apabila perlu membuka pengisian kembali.
+                </span>
               </>
             )}
-          </span>
+          </div>
         </div>
       )}
 
       {isViewingOwnKpi && kpiRuntime.isOpenNow && (
         <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-          <div className="flex items-center gap-2.5">
-            <Info className="w-4 h-4 text-blue-800 shrink-0" />
+          <div className="flex flex-wrap items-center gap-2.5">
+            <WindowStatusBadge>Sedang Dibuka</WindowStatusBadge>
             <span>
               Periode Pengisian KPI & Realisasi dibuka:{' '}
               <strong>
@@ -534,9 +555,9 @@ export function KpiView({
               </strong>
             </span>
           </div>
-          <span className="font-semibold text-red-600 tabular-nums">
+          <WindowStatusBadge>
             Kurang {formatHoursCountdown(kpiRuntime.msToClose)} lagi ditutup
-          </span>
+          </WindowStatusBadge>
         </div>
       )}
 

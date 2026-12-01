@@ -4,7 +4,8 @@ export type NavSection =
   | 'dashboard'
   | 'pegawai'
   | 'kpi'
-  | 'proker_lpj'
+  | 'proker'
+  | 'lpj'
   | 'rab'
   | 'penilaian'
   | 'rapot'
@@ -150,10 +151,16 @@ export interface SubmissionWindows {
   rab: SubmissionWindowSchedule;
 }
 
+export type PeriodeInterval = '3bulan' | '6bulan';
+
 export interface AppSettings {
   customLogoUrl: string | null;
   adminUsername: string;
   adminPassword: string;
+  periodeInterval: PeriodeInterval;
+  activePeriode: string;
+  customPeriodes3Bulan?: string[];
+  customPeriodes6Bulan?: string[];
 }
 
 export interface MahadDatabase {

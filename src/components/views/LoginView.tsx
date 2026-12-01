@@ -28,7 +28,7 @@ export function LoginView({
   onLoginSuccess,
   onChangeEmployeePassword,
 }: LoginViewProps) {
-  const [loginMode, setLoginMode] = useState<UserRole>('Admin');
+  const [loginMode, setLoginMode] = useState<UserRole>('Pegawai');
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -166,22 +166,6 @@ export function LoginView({
             <button
               type="button"
               onClick={() => {
-                setLoginMode('Admin');
-                setChangePassMode(false);
-                setError('');
-                setSuccessMsg('');
-              }}
-              className={`py-2 px-3 text-sm font-semibold rounded-md transition-colors ${
-                loginMode === 'Admin'
-                  ? 'bg-white text-blue-900 shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Login Admin
-            </button>
-            <button
-              type="button"
-              onClick={() => {
                 setLoginMode('Pegawai');
                 setChangePassMode(false);
                 setError('');
@@ -194,6 +178,22 @@ export function LoginView({
               }`}
             >
               Login Pegawai
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setLoginMode('Admin');
+                setChangePassMode(false);
+                setError('');
+                setSuccessMsg('');
+              }}
+              className={`py-2 px-3 text-sm font-semibold rounded-md transition-colors ${
+                loginMode === 'Admin'
+                  ? 'bg-white text-blue-900 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Login Admin
             </button>
           </div>
         </div>

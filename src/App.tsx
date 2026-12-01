@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   Award,
   ClipboardCheck,
+  FileCheck2,
   FolderKanban,
   LayoutDashboard,
   ListChecks,
@@ -18,15 +19,19 @@ import { PWAInstallButton } from './components/ui/PWAInstallButton';
 import { DashboardView } from './components/views/DashboardView';
 import { KpiView } from './components/views/KpiView';
 import { LoginView } from './components/views/LoginView';
+import { LpjView } from './components/views/LpjView';
 import { PegawaiView } from './components/views/PegawaiView';
 import { PengaturanView } from './components/views/PengaturanView';
 import { PenilaianView } from './components/views/PenilaianView';
-import { ProkerLpjView } from './components/views/ProkerLpjView';
+import { ProkerView } from './components/views/ProkerView';
 import { RabView } from './components/views/RabView';
 import { RapotView } from './components/views/RapotView';
 import { useMahadStore } from './hooks/useMahadStore';
 import { NavSection, UserRole } from './types';
-import { PERIODES, getWindowRuntimeStatus } from './utils/calculations';
+import {
+  getPeriodesBySettings,
+  getWindowRuntimeStatus,
+} from './utils/calculations';
 
 const SESSION_STORAGE_KEY = 'mahad_annama_session_v1';
 
@@ -82,9 +87,29 @@ export default function App() {
   const [focusedEmployeeId, setFocusedEmployeeId] = useState<
     string | undefined
   >(undefined);
-  const [periode, setPeriode] = useState<string>(PERIODES[0]);
+  const availablePeriodes = useMemo(
+    () => getPeriodesBySettings(db.appSettings),
+    [db.appSettings],
+  );
+
+  const [periode, setPeriode] = useState<string>(() => {
+    const initialList = getPeriodesBySettings(db.appSettings);
+    return initialList.includes(db.appSettings.activePeriode)
+      ? db.appSettings.activePeriode
+      : initialList[0];
+  });
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    if (!availablePeriodes.includes(periode)) {
+      setPeriode(
+        availablePeriodes.includes(db.appSettings.activePeriode)
+          ? db.appSettings.activePeriode
+          : availablePeriodes[0],
+      );
+    }
+  }, [availablePeriodes, periode, db.appSettings.activePeriode]);
 
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 30000);
@@ -136,12 +161,14 @@ export default function App() {
         icon: ListChecks,
       },
       {
-        id: 'proker_lpj',
-        label:
-          role === 'Admin'
-            ? 'Monitoring Proker & LPJ'
-            : 'Program Kerja & LPJ',
+        id: 'proker',
+        label: role === 'Admin' ? 'Monitoring Proker' : 'Program Kerja',
         icon: FolderKanban,
+      },
+      {
+        id: 'lpj',
+        label: role === 'Admin' ? 'Monitoring LPJ' : 'LPJ Kegiatan',
+        icon: FileCheck2,
       },
       {
         id: 'rab',
@@ -319,7 +346,8 @@ export default function App() {
               const showRedNotif =
                 role === 'Pegawai' &&
                 ((item.id === 'kpi' && kpiIsOpen) ||
-                  (item.id === 'proker_lpj' && (prokerIsOpen || lpjIsOpen)) ||
+                  (item.id === 'proker' && prokerIsOpen) ||
+                  (item.id === 'lpj' && lpjIsOpen) ||
                   (item.id === 'rab' && rabIsOpen) ||
                   (item.id === 'penilaian' &&
                     isPenilaiActive &&
@@ -362,7 +390,11 @@ export default function App() {
               htmlFor="periode-select"
               className="block text-xs font-medium text-slate-600 mb-1"
             >
-              Periode Penilaian
+              Periode Penilaian (
+              {db.appSettings.periodeInterval === '3bulan'
+                ? 'Per 3 Bulan'
+                : 'Per 6 Bulan'}
+              )
             </label>
             <select
               id="periode-select"
@@ -370,7 +402,7 @@ export default function App() {
               onChange={(e) => setPeriode(e.target.value)}
               className="w-full px-3 py-2 text-xs font-medium text-slate-800 bg-white border border-sky-200 rounded-lg focus:outline-none focus:border-blue-700"
             >
-              {PERIODES.map((p) => (
+              {availablePeriodes.map((p) => (
                 <option key={p} value={p}>
                   {p}
                 </option>
@@ -445,6 +477,7 @@ export default function App() {
               role={role}
               activeEmployee={activeEmployee}
               periode={periode}
+              availablePeriodes={availablePeriodes}
               employees={db.employees}
               kpis={db.kpis}
               summaries={db.summaries}
@@ -473,6 +506,7 @@ export default function App() {
               role={role}
               activeEmployee={activeEmployee}
               periode={periode}
+              availablePeriodes={availablePeriodes}
               employees={db.employees}
               kpis={db.kpis}
               submissionWindows={db.submissionWindows}
@@ -487,20 +521,32 @@ export default function App() {
             />
           )}
 
-          {activeSection === 'proker_lpj' && activeEmployee && (
-            <ProkerLpjView
+          {activeSection === 'proker' && activeEmployee && (
+            <ProkerView
               role={role}
               activeEmployee={activeEmployee}
               periode={periode}
               employees={db.employees}
               kpis={db.kpis}
               prokers={db.prokers}
-              lpjs={db.lpjs}
               submissionWindows={db.submissionWindows}
               onUpdateSubmissionWindow={updateSubmissionWindow}
               onAddProker={addProker}
               onUpdateProker={updateProker}
               onDeleteProker={deleteProker}
+            />
+          )}
+
+          {activeSection === 'lpj' && activeEmployee && (
+            <LpjView
+              role={role}
+              activeEmployee={activeEmployee}
+              periode={periode}
+              employees={db.employees}
+              prokers={db.prokers}
+              lpjs={db.lpjs}
+              submissionWindows={db.submissionWindows}
+              onUpdateSubmissionWindow={updateSubmissionWindow}
               onAddLpj={addLpj}
               onUpdateLpj={updateLpj}
               onDeleteLpj={deleteLpj}
@@ -565,6 +611,7 @@ export default function App() {
               appSettings={db.appSettings}
               onUpdateSubmissionWindow={updateSubmissionWindow}
               onUpdateAppSettings={updateAppSettings}
+              onSelectPeriode={setPeriode}
             />
           )}
         </main>

@@ -35,6 +35,7 @@ import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { MahadLogo } from '../ui/MahadLogo';
 import { Modal } from '../ui/Modal';
 import { StatusText } from '../ui/StatusText';
+import { WindowStatusBadge } from '../ui/WindowStatusBadge';
 
 interface RabViewProps {
   role: UserRole;
@@ -686,20 +687,24 @@ export function RabView({
                 </p>
               </div>
             </div>
-            <span className="text-xs font-semibold text-slate-700 shrink-0">
-              Periode Pengisian:{' '}
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+              <span className="text-xs font-semibold text-slate-700">
+                Periode Pengisian:
+              </span>
               {isRabOpenNow ? (
-                <span className="text-red-600">
-                  Dibuka (Kurang {formatHoursCountdown(rabRuntime.msToClose)})
-                </span>
+                <WindowStatusBadge>
+                  Sedang Dibuka · Kurang{' '}
+                  {formatHoursCountdown(rabRuntime.msToClose)} lagi ditutup
+                </WindowStatusBadge>
               ) : rabRuntime.state === 'upcoming' ? (
-                <span className="text-blue-800">
-                  Segera Dibuka ({formatHoursCountdown(rabRuntime.msToOpen)})
-                </span>
+                <WindowStatusBadge>
+                  Menunggu Dibuka · Kurang{' '}
+                  {formatHoursCountdown(rabRuntime.msToOpen)} lagi dibuka
+                </WindowStatusBadge>
               ) : (
-                <span className="text-slate-500">{rabRuntime.badgeLabel}</span>
+                <WindowStatusBadge>{rabRuntime.badgeLabel}</WindowStatusBadge>
               )}
-            </span>
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t border-slate-100">
@@ -733,8 +738,8 @@ export function RabView({
       {role === 'Pegawai' && (
         isRabOpenNow ? (
           <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-            <div className="flex items-center gap-3">
-              <Info className="w-4 h-4 text-blue-800 shrink-0" />
+            <div className="flex flex-wrap items-center gap-2.5">
+              <WindowStatusBadge>Sedang Dibuka</WindowStatusBadge>
               <span>
                 Periode pengisian RAB dibuka:{' '}
                 <strong>{formatDateTimeIndo(submissionWindows.rab.startAt)}</strong>{' '}
@@ -742,37 +747,45 @@ export function RabView({
                 <strong>{formatDateTimeIndo(submissionWindows.rab.endAt)}</strong>
               </span>
             </div>
-            <span className="font-semibold text-red-600 tabular-nums">
+            <WindowStatusBadge>
               Kurang {formatHoursCountdown(rabRuntime.msToClose)} lagi ditutup
-            </span>
+            </WindowStatusBadge>
           </div>
         ) : (
           <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex items-center gap-3 text-xs font-medium text-amber-900">
             <Lock className="w-4 h-4 shrink-0" />
-            <span>
+            <div className="flex flex-wrap items-center gap-1.5 leading-relaxed">
               {rabRuntime.state === 'upcoming' ? (
                 <>
-                  Periode pengisian RAB dijadwalkan pada{' '}
-                  <strong>
-                    {formatDateTimeIndo(submissionWindows.rab.startAt)}
-                  </strong>{' '}
-                  s/d{' '}
-                  <strong>
-                    {formatDateTimeIndo(submissionWindows.rab.endAt)}
-                  </strong>{' '}
-                  (Kurang{' '}
-                  <strong>{formatHoursCountdown(rabRuntime.msToOpen)}</strong>{' '}
-                  lagi dibuka, kurang{' '}
-                  <strong>{formatHoursCountdown(rabRuntime.msToClose)}</strong>{' '}
-                  lagi ditutup).
+                  <WindowStatusBadge>Menunggu Dibuka</WindowStatusBadge>
+                  <span>
+                    Periode pengisian RAB dijadwalkan pada{' '}
+                    <strong>
+                      {formatDateTimeIndo(submissionWindows.rab.startAt)}
+                    </strong>{' '}
+                    s/d{' '}
+                    <strong>
+                      {formatDateTimeIndo(submissionWindows.rab.endAt)}
+                    </strong>
+                  </span>
+                  <WindowStatusBadge>
+                    Kurang {formatHoursCountdown(rabRuntime.msToOpen)} lagi
+                    dibuka
+                  </WindowStatusBadge>
+                  <WindowStatusBadge>
+                    Kurang {formatHoursCountdown(rabRuntime.msToClose)} lagi
+                    ditutup
+                  </WindowStatusBadge>
                 </>
               ) : (
                 <>
-                  Periode pengisian RAB saat ini sedang{' '}
-                  <strong>{rabRuntime.badgeLabel}</strong>.
+                  <WindowStatusBadge>{rabRuntime.badgeLabel}</WindowStatusBadge>
+                  <span>
+                    Periode pengisian RAB saat ini sedang ditutup.
+                  </span>
                 </>
               )}
-            </span>
+            </div>
           </div>
         )
       )}

@@ -25,6 +25,7 @@ import {
   getWindowRuntimeStatus,
 } from '../../utils/calculations';
 import { StatusText } from '../ui/StatusText';
+import { WindowStatusBadge } from '../ui/WindowStatusBadge';
 
 interface PenilaianViewProps {
   activeEmployee: Employee;
@@ -85,7 +86,9 @@ export function PenilaianView({
       ? initialSelectedEmployeeId
       : (evaluableEmployees[0]?.id ?? ''),
   );
-  const [inspectTab, setInspectTab] = useState<'kpi' | 'proker_lpj'>('kpi');
+  const [inspectTab, setInspectTab] = useState<'kpi' | 'proker' | 'lpj'>(
+    'kpi',
+  );
   const [saveNotice, setSaveNotice] = useState<string>('');
 
   useEffect(() => {
@@ -231,40 +234,46 @@ export function PenilaianView({
       {!penilaianRuntime.isOpenNow ? (
         <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex items-center gap-3 text-xs font-medium text-amber-900">
           <Lock className="w-4 h-4 shrink-0" />
-          <span>
+          <div className="flex flex-wrap items-center gap-1.5 leading-relaxed">
             {penilaianRuntime.state === 'upcoming' ? (
               <>
-                Periode Penilaian Kinerja akan dibuka pada{' '}
-                <strong>
-                  {formatDateTimeIndo(submissionWindows.penilaian.startAt)}
-                </strong>{' '}
-                s/d{' '}
-                <strong>
-                  {formatDateTimeIndo(submissionWindows.penilaian.endAt)}
-                </strong>{' '}
-                (Kurang{' '}
-                <strong>
-                  {formatHoursCountdown(penilaianRuntime.msToOpen)}
-                </strong>{' '}
-                lagi dibuka, kurang{' '}
-                <strong>
-                  {formatHoursCountdown(penilaianRuntime.msToClose)}
-                </strong>{' '}
-                lagi ditutup).
+                <WindowStatusBadge>Menunggu Dibuka</WindowStatusBadge>
+                <span>
+                  Periode Penilaian Kinerja dijadwalkan pada{' '}
+                  <strong>
+                    {formatDateTimeIndo(submissionWindows.penilaian.startAt)}
+                  </strong>{' '}
+                  s/d{' '}
+                  <strong>
+                    {formatDateTimeIndo(submissionWindows.penilaian.endAt)}
+                  </strong>
+                </span>
+                <WindowStatusBadge>
+                  Kurang {formatHoursCountdown(penilaianRuntime.msToOpen)} lagi
+                  dibuka
+                </WindowStatusBadge>
+                <WindowStatusBadge>
+                  Kurang {formatHoursCountdown(penilaianRuntime.msToClose)} lagi
+                  ditutup
+                </WindowStatusBadge>
               </>
             ) : (
               <>
-                Periode Penilaian Kinerja saat ini sedang{' '}
-                <strong>{penilaianRuntime.badgeLabel}</strong>. Hubungi Admin
-                apabila perlu membuka pengisian nilai kembali.
+                <WindowStatusBadge>
+                  {penilaianRuntime.badgeLabel}
+                </WindowStatusBadge>
+                <span>
+                  Periode Penilaian Kinerja saat ini sedang ditutup. Hubungi
+                  Admin apabila perlu membuka pengisian nilai kembali.
+                </span>
               </>
             )}
-          </span>
+          </div>
         </div>
       ) : (
         <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-          <div className="flex items-center gap-2.5">
-            <Info className="w-4 h-4 text-blue-800 shrink-0" />
+          <div className="flex flex-wrap items-center gap-2.5">
+            <WindowStatusBadge>Sedang Dibuka</WindowStatusBadge>
             <span>
               Periode Penilaian Kinerja dibuka:{' '}
               <strong>
@@ -276,10 +285,10 @@ export function PenilaianView({
               </strong>
             </span>
           </div>
-          <span className="font-semibold text-red-600 tabular-nums">
+          <WindowStatusBadge>
             Kurang {formatHoursCountdown(penilaianRuntime.msToClose)} lagi
             ditutup
-          </span>
+          </WindowStatusBadge>
         </div>
       )}
 
@@ -360,8 +369,8 @@ export function PenilaianView({
         </div>
       </div>
 
-      {/* Sub-tabs: Penilaian KPI vs Bukti Proker & LPJ */}
-      <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg w-fit">
+      {/* Sub-tabs: Penilaian KPI vs Program Kerja vs LPJ */}
+      <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-200/70 rounded-lg w-fit">
         <button
           type="button"
           onClick={() => setInspectTab('kpi')}
@@ -375,14 +384,25 @@ export function PenilaianView({
         </button>
         <button
           type="button"
-          onClick={() => setInspectTab('proker_lpj')}
+          onClick={() => setInspectTab('proker')}
           className={`px-4 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
-            inspectTab === 'proker_lpj'
+            inspectTab === 'proker'
               ? 'bg-white text-slate-900 shadow-sm'
               : 'text-slate-600 hover:text-slate-900'
           }`}
         >
-          Referensi Proker & LPJ ({empProkers.length + empLpjs.length})
+          Program Kerja ({empProkers.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setInspectTab('lpj')}
+          className={`px-4 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap ${
+            inspectTab === 'lpj'
+              ? 'bg-white text-slate-900 shadow-sm'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          LPJ ({empLpjs.length})
         </button>
       </div>
 
@@ -623,71 +643,69 @@ export function PenilaianView({
             </div>
           </div>
         </div>
+      ) : inspectTab === 'proker' ? (
+        <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+          <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
+            <FolderKanban className="w-4 h-4 text-blue-800" />
+            <h2 className="text-base font-semibold text-slate-900">
+              Program Kerja Terkait
+            </h2>
+          </div>
+          {empProkers.length === 0 ? (
+            <p className="text-sm text-slate-500">
+              Pegawai belum mengajukan Program Kerja pada periode ini.
+            </p>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {empProkers.map((p) => (
+                <div key={p.id} className="py-3 first:pt-0 last:pb-0">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-sm font-semibold text-slate-900">
+                      {p.namaProgram}
+                    </p>
+                    <StatusText status={p.status} />
+                  </div>
+                  <p className="mt-1 text-xs text-slate-600">{p.tujuan}</p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    Waktu: {p.waktuPelaksanaan} · Output: {p.targetOutput}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
       ) : (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
-            <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
-              <FolderKanban className="w-4 h-4 text-blue-800" />
-              <h2 className="text-base font-semibold text-slate-900">
-                Program Kerja Terkait
-              </h2>
-            </div>
-            {empProkers.length === 0 ? (
-              <p className="text-sm text-slate-500">
-                Pegawai belum mengajukan Program Kerja pada periode ini.
-              </p>
-            ) : (
-              <div className="divide-y divide-slate-100">
-                {empProkers.map((p) => (
-                  <div key={p.id} className="py-3 first:pt-0 last:pb-0">
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="text-sm font-semibold text-slate-900">
-                        {p.namaProgram}
-                      </p>
-                      <StatusText status={p.status} />
-                    </div>
-                    <p className="mt-1 text-xs text-slate-600">{p.tujuan}</p>
-                    <p className="mt-1 text-xs text-slate-500">
-                      Waktu: {p.waktuPelaksanaan} · Output: {p.targetOutput}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            )}
+        <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
+          <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
+            <FileText className="w-4 h-4 text-blue-800" />
+            <h2 className="text-base font-semibold text-slate-900">
+              LPJ Yang Diserahkan
+            </h2>
           </div>
-
-          <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
-            <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
-              <FileText className="w-4 h-4 text-blue-800" />
-              <h2 className="text-base font-semibold text-slate-900">
-                LPJ Yang Diserahkan
-              </h2>
-            </div>
-            {empLpjs.length === 0 ? (
-              <p className="text-sm text-slate-500">
-                Pegawai belum menyerahkan LPJ pada periode ini.
-              </p>
-            ) : (
-              <div className="divide-y divide-slate-100">
-                {empLpjs.map((l) => (
-                  <div key={l.id} className="py-3 first:pt-0 last:pb-0">
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="text-sm font-semibold text-slate-900">
-                        {l.namaKegiatan}
-                      </p>
-                      <StatusText status={l.status} />
-                    </div>
-                    <p className="mt-1 text-xs text-slate-600">
-                      Realisasi: {l.realisasiTarget}
+          {empLpjs.length === 0 ? (
+            <p className="text-sm text-slate-500">
+              Pegawai belum menyerahkan LPJ pada periode ini.
+            </p>
+          ) : (
+            <div className="divide-y divide-slate-100">
+              {empLpjs.map((l) => (
+                <div key={l.id} className="py-3 first:pt-0 last:pb-0">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-sm font-semibold text-slate-900">
+                      {l.namaKegiatan}
                     </p>
-                    <p className="mt-1 text-xs text-slate-500 tabular-nums">
-                      Skor LPJ: {l.skorLpj !== null ? `${l.skorLpj}/100` : '-'}
-                    </p>
+                    <StatusText status={l.status} />
                   </div>
-                ))}
-              </div>
-            )}
-          </div>
+                  <p className="mt-1 text-xs text-slate-600">
+                    Realisasi: {l.realisasiTarget}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500 tabular-nums">
+                    Skor LPJ: {l.skorLpj !== null ? `${l.skorLpj}/100` : '-'}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>

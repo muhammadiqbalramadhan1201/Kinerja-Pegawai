@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   CalendarClock,
+  CalendarRange,
   CheckCircle2,
   Eye,
   EyeOff,
@@ -8,20 +9,25 @@ import {
   ImagePlus,
   KeyRound,
   Lock,
+  Plus,
   RotateCcw,
+  Trash2,
   Unlock,
 } from 'lucide-react';
 import {
   AppSettings,
+  PeriodeInterval,
   SubmissionWindowSchedule,
   SubmissionWindows,
 } from '../../types';
 import {
   formatDateTimeIndo,
   formatHoursCountdown,
+  getPeriodesBySettings,
   getWindowRuntimeStatus,
 } from '../../utils/calculations';
 import { MahadLogo } from '../ui/MahadLogo';
+import { WindowStatusBadge } from '../ui/WindowStatusBadge';
 
 interface PengaturanViewProps {
   submissionWindows: SubmissionWindows;
@@ -31,6 +37,7 @@ interface PengaturanViewProps {
     patch: Partial<SubmissionWindowSchedule>,
   ) => void;
   onUpdateAppSettings: (patch: Partial<AppSettings>) => void;
+  onSelectPeriode: (periode: string) => void;
 }
 
 export function PengaturanView({
@@ -38,11 +45,14 @@ export function PengaturanView({
   appSettings,
   onUpdateSubmissionWindow,
   onUpdateAppSettings,
+  onSelectPeriode,
 }: PengaturanViewProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [logoError, setLogoError] = useState('');
   const [logoSuccess, setLogoSuccess] = useState('');
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [newCustomPeriode, setNewCustomPeriode] = useState('');
+  const [periodeNotice, setPeriodeNotice] = useState('');
 
   const [oldAdminPass, setOldAdminPass] = useState('');
   const [newAdminPass, setNewAdminPass] = useState('');
@@ -162,6 +172,79 @@ export function PengaturanView({
     },
   ];
 
+  const availablePeriodes = getPeriodesBySettings(appSettings);
+  const currentCustoms =
+    appSettings.periodeInterval === '3bulan'
+      ? (appSettings.customPeriodes3Bulan ?? [])
+      : (appSettings.customPeriodes6Bulan ?? []);
+
+  const handleChangeInterval = (interval: PeriodeInterval) => {
+    const nextList = getPeriodesBySettings({
+      ...appSettings,
+      periodeInterval: interval,
+    });
+    const nextActive = nextList.includes(appSettings.activePeriode)
+      ? appSettings.activePeriode
+      : nextList[0];
+    onUpdateAppSettings({
+      periodeInterval: interval,
+      activePeriode: nextActive,
+    });
+    onSelectPeriode(nextActive);
+    setPeriodeNotice(
+      interval === '3bulan'
+        ? 'Siklus periode penilaian diubah menjadi setiap 3 bulan (Triwulan).'
+        : 'Siklus periode penilaian diubah menjadi setiap 6 bulan (Semester).',
+    );
+  };
+
+  const handleAddCustomPeriode = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = newCustomPeriode.trim();
+    if (!clean) return;
+    if (availablePeriodes.some((p) => p.toLowerCase() === clean.toLowerCase())) {
+      setPeriodeNotice('Nama periode tersebut sudah tersedia dalam daftar.');
+      return;
+    }
+    if (appSettings.periodeInterval === '3bulan') {
+      onUpdateAppSettings({
+        customPeriodes3Bulan: [clean, ...currentCustoms],
+        activePeriode: clean,
+      });
+    } else {
+      onUpdateAppSettings({
+        customPeriodes6Bulan: [clean, ...currentCustoms],
+        activePeriode: clean,
+      });
+    }
+    onSelectPeriode(clean);
+    setNewCustomPeriode('');
+    setPeriodeNotice(`Periode "${clean}" berhasil ditambahkan dan diaktifkan.`);
+  };
+
+  const handleDeleteCustomPeriode = (targetName: string) => {
+    const filtered = currentCustoms.filter((c) => c !== targetName);
+    const updatedSettings: Partial<AppSettings> =
+      appSettings.periodeInterval === '3bulan'
+        ? { customPeriodes3Bulan: filtered }
+        : { customPeriodes6Bulan: filtered };
+    const nextList = getPeriodesBySettings({
+      ...appSettings,
+      ...updatedSettings,
+    });
+    const nextActive =
+      appSettings.activePeriode === targetName
+        ? nextList[0]
+        : appSettings.activePeriode;
+    onUpdateAppSettings({
+      ...updatedSettings,
+      activePeriode: nextActive,
+    });
+    if (appSettings.activePeriode === targetName) {
+      onSelectPeriode(nextActive);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div>
@@ -169,9 +252,173 @@ export function PengaturanView({
           Pengaturan Aplikasi & Jadwal Pengisian
         </h1>
         <p className="mt-1 text-sm text-slate-500">
-          Atur tanggal dan waktu pembukaan/penutupan pengisian KPI & Realisasi,
-          Penilaian Kinerja, Proker, LPJ, RAB serta ubah logo resmi aplikasi.
+          Atur siklus periode kinerja (3 bulan / 6 bulan), tanggal dan waktu
+          pembukaan/penutupan pengisian, serta ubah logo resmi aplikasi.
         </p>
+      </div>
+
+      {/* Siklus Periode Penilaian (3 Bulan / 6 Bulan) */}
+      <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-5">
+        <div className="pb-4 border-b border-slate-100 flex items-start gap-2.5">
+          <CalendarRange className="w-5 h-5 text-blue-800 mt-0.5 shrink-0" />
+          <div>
+            <h2 className="text-base font-semibold text-slate-900">
+              Siklus Periode Penilaian Kinerja (3 Bulan / 6 Bulan)
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Pilih rentang periode evaluasi kinerja pegawai yang berlaku di
+              menu dropdown Periode Penilaian seluruh pengguna.
+            </p>
+          </div>
+        </div>
+
+        {periodeNotice && (
+          <div className="p-3 text-xs font-medium text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-lg flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{periodeNotice}</span>
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <button
+            type="button"
+            onClick={() => handleChangeInterval('3bulan')}
+            className={`text-left p-4 rounded-xl border-2 transition-colors ${
+              appSettings.periodeInterval === '3bulan'
+                ? 'border-blue-800 bg-sky-50/70'
+                : 'border-slate-200 bg-white hover:border-slate-300'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm font-semibold text-slate-900">
+                Setiap 3 Bulan (Triwulan)
+              </p>
+              {appSettings.periodeInterval === '3bulan' && (
+                <span className="px-2 py-0.5 text-[11px] font-semibold bg-blue-800 text-white rounded-md">
+                  Aktif
+                </span>
+              )}
+            </div>
+            <p className="mt-1 text-xs text-slate-500">
+              Evaluasi dilakukan 4 kali dalam setahun (Triwulan I, II, III, dan
+              IV).
+            </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleChangeInterval('6bulan')}
+            className={`text-left p-4 rounded-xl border-2 transition-colors ${
+              appSettings.periodeInterval === '6bulan'
+                ? 'border-blue-800 bg-sky-50/70'
+                : 'border-slate-200 bg-white hover:border-slate-300'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm font-semibold text-slate-900">
+                Setiap 6 Bulan (Semester)
+              </p>
+              {appSettings.periodeInterval === '6bulan' && (
+                <span className="px-2 py-0.5 text-[11px] font-semibold bg-blue-800 text-white rounded-md">
+                  Aktif
+                </span>
+              )}
+            </div>
+            <p className="mt-1 text-xs text-slate-500">
+              Evaluasi dilakukan 2 kali dalam setahun ajaran (Semester Ganjil &
+              Genap).
+            </p>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2">
+          <div>
+            <label
+              htmlFor="active-periode-default"
+              className="block text-xs font-medium text-slate-700 mb-1"
+            >
+              Periode Aktif Utama
+            </label>
+            <select
+              id="active-periode-default"
+              value={
+                availablePeriodes.includes(appSettings.activePeriode)
+                  ? appSettings.activePeriode
+                  : availablePeriodes[0]
+              }
+              onChange={(e) => {
+                onUpdateAppSettings({ activePeriode: e.target.value });
+                onSelectPeriode(e.target.value);
+                setPeriodeNotice(
+                  `Periode aktif utama diatur ke "${e.target.value}".`,
+                );
+              }}
+              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
+            >
+              {availablePeriodes.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <form onSubmit={handleAddCustomPeriode} className="flex items-end gap-2">
+            <div className="flex-1">
+              <label
+                htmlFor="new-custom-periode"
+                className="block text-xs font-medium text-slate-700 mb-1"
+              >
+                Tambah Nama Periode Baru (Opsional)
+              </label>
+              <input
+                id="new-custom-periode"
+                type="text"
+                value={newCustomPeriode}
+                onChange={(e) => setNewCustomPeriode(e.target.value)}
+                placeholder={
+                  appSettings.periodeInterval === '3bulan'
+                    ? 'Contoh: Triwulan I 2027 (Jan–Mar 2027)'
+                    : 'Contoh: Semester Genap 2026/2027'
+                }
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
+              />
+            </div>
+            <button
+              type="submit"
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-blue-800 rounded-lg hover:bg-blue-900 transition-colors whitespace-nowrap h-[38px]"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Tambah
+            </button>
+          </form>
+        </div>
+
+        {currentCustoms.length > 0 && (
+          <div className="pt-2 border-t border-slate-100">
+            <p className="text-xs font-medium text-slate-500 mb-2">
+              Periode Tambahan ({appSettings.periodeInterval === '3bulan' ? '3 Bulan' : '6 Bulan'}):
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {currentCustoms.map((name) => (
+                <span
+                  key={name}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium text-slate-700 bg-slate-100 border border-slate-200 rounded-lg"
+                >
+                  {name}
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteCustomPeriode(name)}
+                    title={`Hapus periode ${name}`}
+                    className="text-slate-400 hover:text-rose-600"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Periode Pengisian Control */}
@@ -201,17 +448,9 @@ export function PengaturanView({
                       <h3 className="text-sm font-semibold text-slate-900">
                         {item.title}
                       </h3>
-                      <span
-                        className={`text-xs font-semibold ${
-                          runtime.state === 'open'
-                            ? 'text-red-600'
-                            : runtime.state === 'upcoming'
-                              ? 'text-blue-800'
-                              : 'text-slate-500'
-                        }`}
-                      >
+                      <WindowStatusBadge>
                         {runtime.badgeLabel}
-                      </span>
+                      </WindowStatusBadge>
                     </div>
                     <p className="mt-1 text-xs text-slate-500 leading-relaxed">
                       {item.description}
@@ -292,37 +531,41 @@ export function PengaturanView({
                     </p>
                   </div>
 
-                  <div className="md:col-span-2 pt-2 border-t border-slate-200 flex flex-wrap items-center gap-3 text-xs">
+                  <div className="md:col-span-2 pt-2 border-t border-slate-200 flex flex-wrap items-center gap-2 text-xs">
                     <CalendarClock className="w-4 h-4 text-blue-800 shrink-0" />
                     {runtime.state === 'upcoming' && (
-                      <span className="text-slate-700">
-                        Pratinjau hitung mundur pegawai:{' '}
-                        <strong className="text-blue-900">
+                      <div className="flex flex-wrap items-center gap-1.5 text-slate-700">
+                        <span>Pratinjau hitung mundur pegawai:</span>
+                        <WindowStatusBadge>
                           Kurang {formatHoursCountdown(runtime.msToOpen)} lagi
                           dibuka
-                        </strong>{' '}
-                        ·{' '}
-                        <strong className="text-slate-900">
+                        </WindowStatusBadge>
+                        <WindowStatusBadge>
                           Kurang {formatHoursCountdown(runtime.msToClose)} lagi
                           ditutup
-                        </strong>
-                      </span>
+                        </WindowStatusBadge>
+                      </div>
                     )}
                     {runtime.state === 'open' && (
-                      <span className="text-slate-700">
-                        Pratinjau hitung mundur pegawai:{' '}
-                        <strong className="text-red-600">
+                      <div className="flex flex-wrap items-center gap-1.5 text-slate-700">
+                        <span>Pratinjau hitung mundur pegawai:</span>
+                        <WindowStatusBadge>
                           Sedang Dibuka · Kurang{' '}
                           {formatHoursCountdown(runtime.msToClose)} lagi ditutup
-                        </strong>
-                      </span>
+                        </WindowStatusBadge>
+                      </div>
                     )}
                     {runtime.state === 'closed' && (
-                      <span className="text-slate-500">
-                        Saat ini pengisian dalam status{' '}
-                        <strong>{runtime.badgeLabel}</strong>. Ubah tanggal
-                        atau klik "Aktifkan Jadwal" untuk membuka periode baru.
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5 text-slate-600">
+                        <span>Saat ini pengisian dalam status</span>
+                        <WindowStatusBadge>
+                          {runtime.badgeLabel}
+                        </WindowStatusBadge>
+                        <span>
+                          Ubah tanggal atau klik "Aktifkan Jadwal" untuk membuka
+                          periode baru.
+                        </span>
+                      </div>
                     )}
                   </div>
                 </div>

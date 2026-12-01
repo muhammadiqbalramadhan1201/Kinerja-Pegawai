@@ -1712,5 +1712,9 @@ export const INITIAL_MAHAD_DATA: MahadDatabase = {
     customLogoUrl: null,
     adminUsername: 'admin',
     adminPassword: 'qz',
+    periodeInterval: '6bulan',
+    activePeriode: 'Semester Ganjil 2026/2027',
+    customPeriodes3Bulan: [],
+    customPeriodes6Bulan: [],
   },
 };
