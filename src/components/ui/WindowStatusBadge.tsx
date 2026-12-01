@@ -11,7 +11,7 @@ export function WindowStatusBadge({
 }: WindowStatusBadgeProps) {
   return (
     <span
-      className={`inline-block px-2.5 py-0.5 rounded-md bg-red-600 text-white text-xs font-semibold tabular-nums ${className}`}
+      className={`inline-block px-2.5 py-0.5 rounded-md bg-sky-500 text-white text-xs font-semibold tabular-nums ${className}`}
     >
       {children}
     </span>
