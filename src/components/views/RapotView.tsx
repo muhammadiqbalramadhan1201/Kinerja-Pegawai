@@ -439,7 +439,7 @@ export function RapotView({
           </div>
           <div>
             <p className="text-slate-500">
-              Ciawi,{' '}
+              Malang,{' '}
               {formatTanggalIndo(
                 summary?.tanggalFinalisasi || new Date().toISOString(),
               )}

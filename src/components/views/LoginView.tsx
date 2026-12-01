@@ -140,8 +140,8 @@ export function LoginView({
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4 sm:p-6">
-      <div className="w-full max-w-md bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 shadow-sm">
+    <div className="min-h-screen bg-sky-100 flex items-center justify-center p-4 sm:p-6">
+      <div className="w-full max-w-md bg-white border border-sky-200 rounded-2xl p-6 sm:p-8 shadow-sm">
         <div className="flex items-center gap-3">
           <MahadLogo
             className="w-10 h-10 shrink-0"

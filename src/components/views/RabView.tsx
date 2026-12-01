@@ -564,12 +564,12 @@ export function RabView({
             </div>
             <div>
               <p className="text-slate-500">
-                Ciawi, {formatTanggalIndo(new Date().toISOString())}
+                Malang, {formatTanggalIndo(new Date().toISOString())}
               </p>
               <p className="text-slate-600">Mengetahui, Mudir Ma'had An-Nama'</p>
               <div className="h-16" />
               <p className="font-semibold text-slate-900 underline underline-offset-4">
-                Ust. Ahmad Fauzan, Lc., M.Pd.
+                Nanang Farhani, Lc., S.S., MA.
               </p>
             </div>
           </div>
