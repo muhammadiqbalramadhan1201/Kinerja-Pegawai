@@ -13,18 +13,18 @@ export default defineConfig(() => {
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: [
-          'icon.svg',
           'apple-touch-icon.png',
           'pwa-192x192.png',
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
+          'assets/aistudio/Ikon_Evaluasi_Kinerja_Biru_Minimalis_8d5ba85a.png',
         ],
         manifest: {
           id: '/',
-          name: "Aplikasi Kinerja Ma'had An-Nama'",
-          short_name: "An-Nama'",
+          name: 'KinerjaMAN',
+          short_name: 'KinerjaMAN',
           description:
-            "Sistem Manajemen Kinerja, KPI, Program Kerja, LPJ, RAB, dan Rapot Kinerja Pegawai Ma'had An-Nama'.",
+            "KinerjaMAN — Sistem Manajemen Kinerja, KPI, Program Kerja, LPJ, RAB, dan Rapot Kinerja Pegawai Ma'had An-Nama'.",
           theme_color: '#e0f2fe',
           background_color: '#e0f2fe',
           display: 'standalone',

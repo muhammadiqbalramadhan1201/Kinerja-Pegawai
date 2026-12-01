@@ -116,7 +116,7 @@ export function PengaturanView({
   const handleResetLogo = () => {
     onUpdateAppSettings({ customLogoUrl: null });
     setLogoError('');
-    setLogoSuccess("Logo dikembalikan ke logo default Ma'had An-Nama'.");
+    setLogoSuccess('Logo dikembalikan ke logo default KinerjaMAN.');
   };
 
   const windowItems: {

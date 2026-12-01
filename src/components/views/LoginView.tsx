@@ -150,10 +150,10 @@ export function LoginView({
           />
           <div>
             <p className="text-xs font-semibold text-blue-800">
-              Yayasan Pendidikan Islam An-Nama'
+              Ma'had An-Nama'
             </p>
             <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-              Aplikasi Kinerja Ma'had An-Nama'
+              KinerjaMAN
             </h1>
           </div>
         </div>

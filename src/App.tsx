@@ -250,7 +250,7 @@ export default function App() {
                 customLogoUrl={db.appSettings.customLogoUrl}
               />
               <span className="font-display text-sm font-bold text-slate-900 tracking-tight truncate">
-                Ma'had An-Nama'
+                KinerjaMAN
               </span>
             </div>
             <button
@@ -404,7 +404,7 @@ export default function App() {
             </button>
             <div className="flex items-center gap-2 text-sm min-w-0">
               <span className="hidden sm:inline text-slate-600 whitespace-nowrap">
-                Aplikasi Kinerja
+                KinerjaMAN
               </span>
               <span className="hidden sm:inline text-slate-400">/</span>
               <span className="font-semibold text-slate-900 truncate">
