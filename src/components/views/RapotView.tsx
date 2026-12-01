@@ -41,25 +41,41 @@ export function RapotView({
   lpjs,
   customLogoUrl,
 }: RapotViewProps) {
-  const canSelectAnyEmployee =
-    role === 'Admin' || (role === 'Pegawai' && activeEmployee.isPenilai);
+  const assignedTargetIds = activeEmployee.penilaiTargetIds ?? [];
+  const selectableEmployees = useMemo(() => {
+    if (role === 'Admin') return employees;
+    if (activeEmployee.isPenilai) {
+      return employees.filter(
+        (e) => e.id === activeEmployee.id || assignedTargetIds.includes(e.id),
+      );
+    }
+    return [activeEmployee];
+  }, [role, employees, activeEmployee, assignedTargetIds]);
+
+  const canSelectAnyEmployee = selectableEmployees.length > 1;
 
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>(
-    initialSelectedEmployeeId || employees[1]?.id || employees[0]?.id || '',
+    initialSelectedEmployeeId &&
+      selectableEmployees.some((e) => e.id === initialSelectedEmployeeId)
+      ? initialSelectedEmployeeId
+      : (selectableEmployees[0]?.id ?? activeEmployee.id),
   );
 
   useEffect(() => {
     if (
       initialSelectedEmployeeId &&
-      employees.some((e) => e.id === initialSelectedEmployeeId)
+      selectableEmployees.some((e) => e.id === initialSelectedEmployeeId)
     ) {
       setSelectedEmployeeId(initialSelectedEmployeeId);
+    } else if (!selectableEmployees.some((e) => e.id === selectedEmployeeId)) {
+      setSelectedEmployeeId(selectableEmployees[0]?.id ?? activeEmployee.id);
     }
-  }, [initialSelectedEmployeeId, employees]);
+  }, [initialSelectedEmployeeId, selectableEmployees, selectedEmployeeId, activeEmployee.id]);
 
   const targetEmployee = !canSelectAnyEmployee
     ? activeEmployee
-    : (employees.find((e) => e.id === selectedEmployeeId) ?? activeEmployee);
+    : (selectableEmployees.find((e) => e.id === selectedEmployeeId) ??
+      activeEmployee);
 
   const empKpis = useMemo(
     () =>
@@ -114,7 +130,7 @@ export function RapotView({
                 onChange={(e) => setSelectedEmployeeId(e.target.value)}
                 className="w-full sm:max-w-md px-3 py-2 text-sm font-medium text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:border-blue-700"
               >
-                {employees.map((emp) => (
+                {selectableEmployees.map((emp) => (
                   <option key={emp.id} value={emp.id}>
                     {emp.nama} — {emp.jabatan} ({emp.niy})
                   </option>

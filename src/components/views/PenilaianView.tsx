@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CheckCircle2, FileText, FolderKanban, Printer } from 'lucide-react';
+import {
+  CheckCircle2,
+  FileText,
+  FolderKanban,
+  Info,
+  Lock,
+  Printer,
+} from 'lucide-react';
 import {
   Employee,
   EvaluationSummary,
@@ -7,10 +14,14 @@ import {
   LpjItem,
   PenilaianStatus,
   ProkerItem,
+  SubmissionWindows,
 } from '../../types';
 import {
   calculateEmployeeKpiMetrics,
   calculateWeightedScore,
+  formatDateTimeIndo,
+  formatHoursCountdown,
+  getWindowRuntimeStatus,
 } from '../../utils/calculations';
 import { StatusText } from '../ui/StatusText';
 
@@ -23,6 +34,7 @@ interface PenilaianViewProps {
   summaries: EvaluationSummary[];
   prokers: ProkerItem[];
   lpjs: LpjItem[];
+  submissionWindows: SubmissionWindows;
   onUpdateKpi: (id: string, data: Partial<Omit<KpiItem, 'id'>>) => void;
   onUpsertSummary: (
     employeeId: string,
@@ -41,19 +53,36 @@ export function PenilaianView({
   summaries,
   prokers,
   lpjs,
+  submissionWindows,
   onUpdateKpi,
   onUpsertSummary,
   onOpenRapot,
 }: PenilaianViewProps) {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 30000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const penilaianRuntime = getWindowRuntimeStatus(
+    submissionWindows.penilaian,
+    nowMs,
+  );
+
+  const assignedTargetIds = activeEmployee.penilaiTargetIds ?? [];
   const evaluableEmployees = useMemo(() => {
-    const others = employees.filter((e) => e.id !== activeEmployee.id);
-    return others.length > 0 ? others : employees;
-  }, [employees, activeEmployee.id]);
+    return employees.filter(
+      (e) => e.id !== activeEmployee.id && assignedTargetIds.includes(e.id),
+    );
+  }, [employees, activeEmployee.id, assignedTargetIds]);
 
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>(
-    initialSelectedEmployeeId && initialSelectedEmployeeId !== activeEmployee.id
+    initialSelectedEmployeeId &&
+      assignedTargetIds.includes(initialSelectedEmployeeId) &&
+      initialSelectedEmployeeId !== activeEmployee.id
       ? initialSelectedEmployeeId
-      : evaluableEmployees[0]?.id ?? '',
+      : (evaluableEmployees[0]?.id ?? ''),
   );
   const [inspectTab, setInspectTab] = useState<'kpi' | 'proker_lpj'>('kpi');
   const [saveNotice, setSaveNotice] = useState<string>('');
@@ -127,10 +156,10 @@ export function PenilaianView({
   ]);
 
   const metrics = calculateEmployeeKpiMetrics(empKpis);
-  const canEditScores = activeEmployee.isPenilai;
+  const canEditScores = activeEmployee.isPenilai && penilaianRuntime.isOpenNow;
 
   const handleSaveSummary = (finalStatus: PenilaianStatus) => {
-    if (!effectiveEmployee) return;
+    if (!effectiveEmployee || !canEditScores) return;
     if (finalStatus === 'Terverifikasi') {
       empKpis.forEach((item) => {
         if (item.statusPenilaian !== 'Terverifikasi') {
@@ -163,8 +192,14 @@ export function PenilaianView({
 
   if (!effectiveEmployee) {
     return (
-      <div className="bg-white border border-slate-200 rounded-xl p-10 text-center text-sm text-slate-500">
-        Belum ada data pegawai untuk dinilai.
+      <div className="bg-white border border-slate-200 rounded-xl p-10 text-center space-y-2">
+        <p className="text-sm font-semibold text-slate-800">
+          Belum ada pegawai yang ditugaskan untuk Anda nilai.
+        </p>
+        <p className="text-xs text-slate-500">
+          Minta Admin untuk memilih nama-nama pegawai yang menjadi amanah
+          penilaian Anda pada menu Data Pegawai.
+        </p>
       </div>
     );
   }
@@ -190,6 +225,62 @@ export function PenilaianView({
           Pratinjau Rapot Kinerja
         </button>
       </div>
+
+      {/* Jadwal Penilaian Kinerja Banner */}
+      {!penilaianRuntime.isOpenNow ? (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex items-center gap-3 text-xs font-medium text-amber-900">
+          <Lock className="w-4 h-4 shrink-0" />
+          <span>
+            {penilaianRuntime.state === 'upcoming' ? (
+              <>
+                Periode Penilaian Kinerja akan dibuka pada{' '}
+                <strong>
+                  {formatDateTimeIndo(submissionWindows.penilaian.startAt)}
+                </strong>{' '}
+                s/d{' '}
+                <strong>
+                  {formatDateTimeIndo(submissionWindows.penilaian.endAt)}
+                </strong>{' '}
+                (Kurang{' '}
+                <strong>
+                  {formatHoursCountdown(penilaianRuntime.msToOpen)}
+                </strong>{' '}
+                lagi dibuka, kurang{' '}
+                <strong>
+                  {formatHoursCountdown(penilaianRuntime.msToClose)}
+                </strong>{' '}
+                lagi ditutup).
+              </>
+            ) : (
+              <>
+                Periode Penilaian Kinerja saat ini sedang{' '}
+                <strong>{penilaianRuntime.badgeLabel}</strong>. Hubungi Admin
+                apabila perlu membuka pengisian nilai kembali.
+              </>
+            )}
+          </span>
+        </div>
+      ) : (
+        <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+          <div className="flex items-center gap-2.5">
+            <Info className="w-4 h-4 text-blue-800 shrink-0" />
+            <span>
+              Periode Penilaian Kinerja dibuka:{' '}
+              <strong>
+                {formatDateTimeIndo(submissionWindows.penilaian.startAt)}
+              </strong>{' '}
+              s/d{' '}
+              <strong>
+                {formatDateTimeIndo(submissionWindows.penilaian.endAt)}
+              </strong>
+            </span>
+          </div>
+          <span className="font-semibold text-red-600 tabular-nums">
+            Kurang {formatHoursCountdown(penilaianRuntime.msToClose)} lagi
+            ditutup
+          </span>
+        </div>
+      )}
 
       {/* Employee Switcher & Live Score Summary */}
       <div className="bg-white border border-slate-200 rounded-xl p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
@@ -452,9 +543,10 @@ export function PenilaianView({
                 </label>
                 <input
                   type="text"
+                  disabled={!canEditScores}
                   value={namaPenilai}
                   onChange={(e) => setNamaPenilai(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700 disabled:bg-slate-50"
                 />
               </div>
               <div>
@@ -463,9 +555,10 @@ export function PenilaianView({
                 </label>
                 <input
                   type="text"
+                  disabled={!canEditScores}
                   value={jabatanPenilai}
                   onChange={(e) => setJabatanPenilai(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700 disabled:bg-slate-50"
                 />
               </div>
             </div>
@@ -476,32 +569,36 @@ export function PenilaianView({
               </label>
               <textarea
                 rows={3}
+                disabled={!canEditScores}
                 value={rekomendasi}
                 onChange={(e) => setRekomendasi(e.target.value)}
                 placeholder="Tuliskan apresiasi, arahan pembinaan, atau rekomendasi pengembangan amanah..."
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700 disabled:bg-slate-50"
               />
             </div>
 
             <div className="flex flex-wrap items-center justify-end gap-3 pt-2">
               <button
                 type="button"
+                disabled={!canEditScores}
                 onClick={() => handleSaveSummary('Draft')}
-                className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
+                className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Simpan Draft
               </button>
               <button
                 type="button"
+                disabled={!canEditScores}
                 onClick={() => handleSaveSummary('Terkirim')}
-                className="px-4 py-2 text-sm font-medium text-blue-900 bg-sky-50 border border-sky-200 rounded-lg hover:bg-sky-100 transition-colors"
+                className="px-4 py-2 text-sm font-medium text-blue-900 bg-sky-50 border border-sky-200 rounded-lg hover:bg-sky-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Kirim Penilaian
               </button>
               <button
                 type="button"
+                disabled={!canEditScores}
                 onClick={() => handleSaveSummary('Terverifikasi')}
-                className="px-4 py-2 text-sm font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900 transition-colors"
+                className="px-4 py-2 text-sm font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900 transition-colors disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed"
               >
                 Finalisasi & Verifikasi Rapot
               </button>

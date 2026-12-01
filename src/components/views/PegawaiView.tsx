@@ -35,6 +35,7 @@ const EMPTY_FORM: Omit<Employee, 'id'> = {
   niy: '',
   jabatan: '',
   isPenilai: false,
+  penilaiTargetIds: [],
   username: '',
   password: '',
 };
@@ -55,6 +56,9 @@ export function PegawaiView({
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
   const [form, setForm] = useState<Omit<Employee, 'id'>>(EMPTY_FORM);
   const [formError, setFormError] = useState('');
+
+  const [assignModalEmp, setAssignModalEmp] = useState<Employee | null>(null);
+  const [assignDraftIds, setAssignDraftIds] = useState<string[]>([]);
 
   const [deleteTarget, setDeleteTarget] = useState<Employee | null>(null);
 
@@ -156,6 +160,41 @@ export function PegawaiView({
               </dt>
               <dd className="mt-1 text-slate-800">{activeEmployee.alamat}</dd>
             </div>
+            {activeEmployee.isPenilai && (
+              <div className="md:col-span-2 pt-3 border-t border-slate-100">
+                <dt className="text-xs font-medium text-slate-500">
+                  Daftar Pegawai yang Anda Nilai
+                </dt>
+                <dd className="mt-1.5 text-sm text-slate-800">
+                  {(() => {
+                    const targets = employees.filter(
+                      (e) =>
+                        e.id !== activeEmployee.id &&
+                        (activeEmployee.penilaiTargetIds ?? []).includes(e.id),
+                    );
+                    if (targets.length === 0) {
+                      return (
+                        <span className="text-xs text-slate-500">
+                          Belum ada pegawai yang ditugaskan untuk Anda nilai.
+                        </span>
+                      );
+                    }
+                    return (
+                      <div className="flex flex-wrap gap-2">
+                        {targets.map((t) => (
+                          <span
+                            key={t.id}
+                            className="text-xs font-medium text-blue-900 bg-sky-50 border border-sky-200 rounded-md px-2.5 py-1"
+                          >
+                            {t.nama} ({t.jabatan})
+                          </span>
+                        ))}
+                      </div>
+                    );
+                  })()}
+                </dd>
+              </div>
+            )}
           </dl>
         </div>
       </div>
@@ -181,11 +220,51 @@ export function PegawaiView({
       niy: emp.niy,
       jabatan: emp.jabatan,
       isPenilai: emp.isPenilai,
+      penilaiTargetIds: (emp.penilaiTargetIds ?? []).filter(
+        (id) => id !== emp.id,
+      ),
       username: emp.username,
       password: emp.password,
     });
     setFormError('');
     setIsModalOpen(true);
+  };
+
+  const openAssignModal = (emp: Employee) => {
+    setAssignModalEmp(emp);
+    setAssignDraftIds(
+      (emp.penilaiTargetIds ?? []).filter((id) => id !== emp.id),
+    );
+  };
+
+  const handleTogglePenilaiInTable = (emp: Employee) => {
+    const nextIsPenilai = !emp.isPenilai;
+    const currentTargets = (emp.penilaiTargetIds ?? []).filter(
+      (id) => id !== emp.id,
+    );
+    onUpdateEmployee(emp.id, {
+      isPenilai: nextIsPenilai,
+      penilaiTargetIds: currentTargets,
+    });
+    if (nextIsPenilai) {
+      openAssignModal({
+        ...emp,
+        isPenilai: true,
+        penilaiTargetIds: currentTargets,
+      });
+    }
+  };
+
+  const handleSaveAssignTargets = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!assignModalEmp) return;
+    onUpdateEmployee(assignModalEmp.id, {
+      isPenilai: true,
+      penilaiTargetIds: assignDraftIds.filter(
+        (id) => id !== assignModalEmp.id,
+      ),
+    });
+    setAssignModalEmp(null);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -231,6 +310,11 @@ export function PegawaiView({
 
     const payload = {
       ...form,
+      penilaiTargetIds: form.isPenilai
+        ? (form.penilaiTargetIds ?? []).filter(
+            (id) => id !== editingEmployee?.id,
+          )
+        : [],
       username: form.username.trim().toLowerCase(),
     };
 
@@ -377,15 +461,11 @@ export function PegawaiView({
                         {emp.statusPegawai}
                       </span>
                     </td>
-                    <td className="py-3.5 px-4 whitespace-nowrap">
+                    <td className="py-3.5 px-4 min-w-[180px]">
                       <button
                         type="button"
-                        onClick={() =>
-                          onUpdateEmployee(emp.id, {
-                            isPenilai: !emp.isPenilai,
-                          })
-                        }
-                        title="Klik untuk mengubah hak akses Penilai pegawai ini"
+                        onClick={() => handleTogglePenilaiInTable(emp)}
+                        title="Klik untuk mengaktifkan atau menonaktifkan amanah Penilai"
                         className={`inline-flex items-center gap-1.5 text-xs font-medium transition-colors ${
                           emp.isPenilai
                             ? 'text-blue-800 hover:text-blue-950'
@@ -397,6 +477,37 @@ export function PegawaiView({
                           {emp.isPenilai ? 'Penilai Aktif' : 'Pegawai Biasa'}
                         </span>
                       </button>
+
+                      {emp.isPenilai && (() => {
+                        const targetEmps = employees.filter(
+                          (other) =>
+                            other.id !== emp.id &&
+                            (emp.penilaiTargetIds ?? []).includes(other.id),
+                        );
+                        return (
+                          <div className="mt-1 space-y-1">
+                            <p className="text-[11px] text-slate-500 leading-snug">
+                              {targetEmps.length === 0
+                                ? 'Belum ada pegawai dipilih'
+                                : `Menilai ${targetEmps.length} pegawai: ${targetEmps
+                                    .slice(0, 2)
+                                    .map((t) => t.nama.split(',')[0])
+                                    .join(', ')}${
+                                    targetEmps.length > 2
+                                      ? ` +${targetEmps.length - 2}`
+                                      : ''
+                                  }`}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() => openAssignModal(emp)}
+                              className="text-[11px] font-semibold text-blue-800 hover:underline"
+                            >
+                              Atur Pegawai Dinilai
+                            </button>
+                          </div>
+                        );
+                      })()}
                     </td>
                     <td className="py-3.5 px-4 text-xs text-slate-600 max-w-[220px]">
                       {emp.alamat}
@@ -590,7 +701,7 @@ export function PegawaiView({
               />
             </div>
 
-            <div className="sm:col-span-2 pt-1">
+            <div className="sm:col-span-2 pt-1 space-y-3">
               <label className="flex items-start gap-2.5 cursor-pointer select-none">
                 <input
                   type="checkbox"
@@ -605,11 +716,101 @@ export function PegawaiView({
                     Tunjuk sebagai Penilai Kinerja
                   </span>
                   <span className="block text-[11px] text-slate-500">
-                    Pegawai ini dapat menilai KPI dan meninjau Proker/LPJ
-                    pegawai lain saat login sebagai Pegawai.
+                    Pegawai ini dapat menilai KPI dan meninjau Proker/LPJ hanya
+                    untuk nama pegawai yang dipilih di bawah ini.
                   </span>
                 </div>
               </label>
+
+              {form.isPenilai && (
+                <div className="p-3.5 bg-sky-50/70 border border-sky-200 rounded-xl space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-semibold text-slate-800">
+                      Pilih Pegawai yang Dapat Dinilai (
+                      {(form.penilaiTargetIds ?? []).length} dipilih)
+                    </p>
+                    <div className="flex items-center gap-2 text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setForm({
+                            ...form,
+                            penilaiTargetIds: employees
+                              .filter((e) => e.id !== editingEmployee?.id)
+                              .map((e) => e.id),
+                          })
+                        }
+                        className="font-semibold text-blue-800 hover:underline"
+                      >
+                        Pilih Semua
+                      </button>
+                      <span className="text-slate-300">|</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setForm({ ...form, penilaiTargetIds: [] })
+                        }
+                        className="font-medium text-slate-600 hover:underline"
+                      >
+                        Kosongkan
+                      </button>
+                    </div>
+                  </div>
+
+                  {employees.filter((e) => e.id !== editingEmployee?.id)
+                    .length === 0 ? (
+                    <p className="text-xs text-slate-500">
+                      Belum ada pegawai lain yang dapat dipilih.
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-44 overflow-y-auto pr-1">
+                      {employees
+                        .filter((e) => e.id !== editingEmployee?.id)
+                        .map((candidate) => {
+                          const checked = (
+                            form.penilaiTargetIds ?? []
+                          ).includes(candidate.id);
+                          return (
+                            <label
+                              key={candidate.id}
+                              className={`flex items-start gap-2 p-2 rounded-lg border text-xs cursor-pointer transition-colors ${
+                                checked
+                                  ? 'bg-white border-blue-400 text-slate-900'
+                                  : 'bg-white/70 border-slate-200 text-slate-600 hover:border-slate-300'
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={(e) => {
+                                  const prevIds = form.penilaiTargetIds ?? [];
+                                  const nextIds = e.target.checked
+                                    ? [...prevIds, candidate.id]
+                                    : prevIds.filter(
+                                        (id) => id !== candidate.id,
+                                      );
+                                  setForm({
+                                    ...form,
+                                    penilaiTargetIds: nextIds,
+                                  });
+                                }}
+                                className="mt-0.5 w-3.5 h-3.5 accent-blue-800 rounded"
+                              />
+                              <div className="min-w-0">
+                                <p className="font-semibold text-slate-900 truncate">
+                                  {candidate.nama}
+                                </p>
+                                <p className="text-[11px] text-slate-500 truncate">
+                                  {candidate.jabatan} · {candidate.niy}
+                                </p>
+                              </div>
+                            </label>
+                          );
+                        })}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
@@ -654,6 +855,109 @@ export function PegawaiView({
         title="Hapus Data Pegawai?"
         message={`Data pegawai "${deleteTarget?.nama}" beserta seluruh KPI, Proker, LPJ, dan Rapot Kinerja terkait akan dihapus secara permanen dari penyimpanan lokal.`}
       />
+
+      {/* Modal Atur Pegawai yang Dinilai oleh Penilai */}
+      <Modal
+        isOpen={Boolean(assignModalEmp)}
+        onClose={() => setAssignModalEmp(null)}
+        title="Pilih Pegawai yang Dapat Dinilai"
+        subtitle={
+          assignModalEmp
+            ? `Penilai: ${assignModalEmp.nama} (${assignModalEmp.jabatan})`
+            : ''
+        }
+      >
+        {assignModalEmp && (
+          <form onSubmit={handleSaveAssignTargets} className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="text-slate-600">
+                Terpilih:{' '}
+                <strong className="text-blue-900">
+                  {assignDraftIds.length} pegawai
+                </strong>
+              </span>
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setAssignDraftIds(
+                      employees
+                        .filter((e) => e.id !== assignModalEmp.id)
+                        .map((e) => e.id),
+                    )
+                  }
+                  className="font-semibold text-blue-800 hover:underline"
+                >
+                  Pilih Semua
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAssignDraftIds([])}
+                  className="font-medium text-slate-600 hover:underline"
+                >
+                  Kosongkan
+                </button>
+              </div>
+            </div>
+
+            <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl">
+              {employees
+                .filter((e) => e.id !== assignModalEmp.id)
+                .map((candidate) => {
+                  const checked = assignDraftIds.includes(candidate.id);
+                  return (
+                    <label
+                      key={candidate.id}
+                      className="flex items-center justify-between gap-3 px-4 py-3 cursor-pointer hover:bg-slate-50 transition-colors"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={(e) => {
+                            setAssignDraftIds((prev) =>
+                              e.target.checked
+                                ? [...prev, candidate.id]
+                                : prev.filter((id) => id !== candidate.id),
+                            );
+                          }}
+                          className="w-4 h-4 accent-blue-800 rounded"
+                        />
+                        <div className="min-w-0">
+                          <p className="text-sm font-medium text-slate-900 truncate">
+                            {candidate.nama}
+                          </p>
+                          <p className="text-xs text-slate-500 truncate">
+                            {candidate.jabatan} · {candidate.jenisPegawai}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="font-mono text-xs text-slate-400 shrink-0">
+                        {candidate.niy}
+                      </span>
+                    </label>
+                  );
+                })}
+            </div>
+
+            <div className="pt-4 border-t border-slate-200 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setAssignModalEmp(null)}
+                className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 text-sm font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900"
+              >
+                Simpan Daftar Pegawai Dinilai
+              </button>
+            </div>
+          </form>
+        )}
+      </Modal>
     </div>
   );
 }

@@ -136,12 +136,21 @@ export function DashboardView({
     );
     const realizedCount = myKpis.filter((k) => k.realisasi.trim() !== '').length;
 
-    const subordinates = employees.filter((e) => e.id !== activeEmployee.id);
+    const assignedTargetIds = activeEmployee.penilaiTargetIds ?? [];
+    const subordinates = employees.filter(
+      (e) => e.id !== activeEmployee.id && assignedTargetIds.includes(e.id),
+    );
     const pendingReviewProkers = periodProkers.filter(
-      (p) => p.employeeId !== activeEmployee.id && p.status === 'Diajukan',
+      (p) =>
+        p.employeeId !== activeEmployee.id &&
+        assignedTargetIds.includes(p.employeeId) &&
+        p.status === 'Diajukan',
     );
     const pendingReviewLpjs = periodLpjs.filter(
-      (l) => l.employeeId !== activeEmployee.id && l.status === 'Diajukan',
+      (l) =>
+        l.employeeId !== activeEmployee.id &&
+        assignedTargetIds.includes(l.employeeId) &&
+        l.status === 'Diajukan',
     );
 
     return (
@@ -274,6 +283,22 @@ export function DashboardView({
             </div>
             <div className="divide-y divide-slate-100 flex-1">
               {[
+                {
+                  key: 'kpiRealisasi',
+                  label: 'KPI & Realisasi (Pegawai)',
+                  schedule: submissionWindows.kpiRealisasi,
+                  targetSection: 'kpi' as NavSection,
+                },
+                ...(activeEmployee.isPenilai
+                  ? [
+                      {
+                        key: 'penilaian',
+                        label: 'Penilaian Kinerja (Penilai)',
+                        schedule: submissionWindows.penilaian,
+                        targetSection: 'penilaian' as NavSection,
+                      },
+                    ]
+                  : []),
                 {
                   key: 'proker',
                   label: 'Program Kerja (Proker)',
@@ -426,50 +451,64 @@ export function DashboardView({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-sm">
-                  {subordinates.map((emp) => {
-                    const empKpis = periodKpis.filter(
-                      (k) => k.employeeId === emp.id,
-                    );
-                    const metrics = calculateEmployeeKpiMetrics(empKpis);
-                    const summary = summaries.find(
-                      (s) => s.employeeId === emp.id && s.periode === periode,
-                    );
-                    return (
-                      <tr key={emp.id} className="hover:bg-slate-50/70">
-                        <td className="py-3 px-6">
-                          <p className="font-medium text-slate-900">
-                            {emp.nama}
-                          </p>
-                          <p className="text-xs text-slate-500">
-                            <span className="font-mono">{emp.niy}</span> ·{' '}
-                            {emp.jabatan}
-                          </p>
-                        </td>
-                        <td className="py-3 px-4 text-right tabular-nums text-xs text-slate-600">
-                          {metrics.scoredCount}/{metrics.totalCount} KPI
-                        </td>
-                        <td className="py-3 px-4 text-right font-semibold text-slate-900 tabular-nums">
-                          {metrics.scoredCount > 0
-                            ? metrics.totalNilaiAkhir.toFixed(2)
-                            : '-'}
-                        </td>
-                        <td className="py-3 px-4">
-                          <StatusText
-                            status={summary?.statusFinal ?? 'Draft'}
-                          />
-                        </td>
-                        <td className="py-3 px-6 text-right">
-                          <button
-                            type="button"
-                            onClick={() => onNavigate('penilaian', emp.id)}
-                            className="text-xs font-medium text-blue-800 hover:underline whitespace-nowrap"
-                          >
-                            Nilai Sekarang
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  {subordinates.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={5}
+                        className="py-6 px-6 text-center text-xs text-slate-500"
+                      >
+                        Belum ada pegawai yang ditugaskan kepada Anda untuk
+                        dinilai. Hubungi Admin untuk memilih daftar pegawai pada
+                        menu Data Pegawai.
+                      </td>
+                    </tr>
+                  ) : (
+                    subordinates.map((emp) => {
+                      const empKpis = periodKpis.filter(
+                        (k) => k.employeeId === emp.id,
+                      );
+                      const metrics = calculateEmployeeKpiMetrics(empKpis);
+                      const summary = summaries.find(
+                        (s) =>
+                          s.employeeId === emp.id && s.periode === periode,
+                      );
+                      return (
+                        <tr key={emp.id} className="hover:bg-slate-50/70">
+                          <td className="py-3 px-6">
+                            <p className="font-medium text-slate-900">
+                              {emp.nama}
+                            </p>
+                            <p className="text-xs text-slate-500">
+                              <span className="font-mono">{emp.niy}</span> ·{' '}
+                              {emp.jabatan}
+                            </p>
+                          </td>
+                          <td className="py-3 px-4 text-right tabular-nums text-xs text-slate-600">
+                            {metrics.scoredCount}/{metrics.totalCount} KPI
+                          </td>
+                          <td className="py-3 px-4 text-right font-semibold text-slate-900 tabular-nums">
+                            {metrics.scoredCount > 0
+                              ? metrics.totalNilaiAkhir.toFixed(2)
+                              : '-'}
+                          </td>
+                          <td className="py-3 px-4">
+                            <StatusText
+                              status={summary?.statusFinal ?? 'Draft'}
+                            />
+                          </td>
+                          <td className="py-3 px-6 text-right">
+                            <button
+                              type="button"
+                              onClick={() => onNavigate('penilaian', emp.id)}
+                              className="text-xs font-medium text-blue-800 hover:underline whitespace-nowrap"
+                            >
+                              Nilai Sekarang
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
                 </tbody>
               </table>
             </div>
@@ -917,16 +956,26 @@ export function DashboardView({
                 </p>
               ) : (
                 <ul className="space-y-2">
-                  {penilaiList.map((p) => (
-                    <li
-                      key={p.id}
-                      className="flex items-center gap-2 text-xs text-slate-800"
-                    >
-                      <ShieldCheck className="w-3.5 h-3.5 text-blue-800 shrink-0" />
-                      <span className="font-medium">{p.nama}</span>
-                      <span className="text-slate-400">· {p.jabatan}</span>
-                    </li>
-                  ))}
+                  {penilaiList.map((p) => {
+                    const targetCount = (p.penilaiTargetIds ?? []).filter(
+                      (id) =>
+                        id !== p.id && employees.some((emp) => emp.id === id),
+                    ).length;
+                    return (
+                      <li
+                        key={p.id}
+                        className="flex items-center justify-between gap-2 text-xs text-slate-800"
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <ShieldCheck className="w-3.5 h-3.5 text-blue-800 shrink-0" />
+                          <span className="font-medium truncate">{p.nama}</span>
+                        </span>
+                        <span className="text-[11px] text-slate-500 shrink-0 tabular-nums">
+                          Menilai {targetCount} pegawai
+                        </span>
+                      </li>
+                    );
+                  })}
                 </ul>
               )}
             </div>

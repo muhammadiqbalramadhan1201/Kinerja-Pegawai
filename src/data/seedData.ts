@@ -13,6 +13,7 @@ export const INITIAL_MAHAD_DATA: MahadDatabase = {
       niy: 'AN-2018-001',
       jabatan: "Mudir Ma'had",
       isPenilai: true,
+      penilaiTargetIds: ['emp-2', 'emp-3', 'emp-4'],
       username: 'ahmad.fauzan',
       password: '123456',
     },
@@ -27,6 +28,7 @@ export const INITIAL_MAHAD_DATA: MahadDatabase = {
       niy: 'AN-2020-014',
       jabatan: 'Guru Tahfidz',
       isPenilai: false,
+      penilaiTargetIds: [],
       username: 'm.rizky',
       password: '123456',
     },
@@ -41,6 +43,7 @@ export const INITIAL_MAHAD_DATA: MahadDatabase = {
       niy: 'AN-2021-027',
       jabatan: 'Staf Keuangan',
       isPenilai: false,
+      penilaiTargetIds: [],
       username: 'siti.aminah',
       password: '123456',
     },
@@ -55,6 +58,7 @@ export const INITIAL_MAHAD_DATA: MahadDatabase = {
       niy: 'AN-2024-042',
       jabatan: 'Musyrif Asrama',
       isPenilai: false,
+      penilaiTargetIds: [],
       username: 'zaid.abdurrahman',
       password: '123456',
     },
@@ -779,6 +783,16 @@ export const INITIAL_MAHAD_DATA: MahadDatabase = {
     },
   ],
   submissionWindows: {
+    kpiRealisasi: {
+      isOpen: true,
+      startAt: '2026-11-25T08:00',
+      endAt: '2026-12-08T23:59',
+    },
+    penilaian: {
+      isOpen: true,
+      startAt: '2026-11-28T08:00',
+      endAt: '2026-12-12T23:59',
+    },
     proker: {
       isOpen: true,
       startAt: '2026-11-28T08:00',

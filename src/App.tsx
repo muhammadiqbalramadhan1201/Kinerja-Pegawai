@@ -293,6 +293,14 @@ export default function App() {
             {navItems.map((item) => {
               const Icon = item.icon;
               const isActive = activeSection === item.id;
+              const kpiIsOpen = getWindowRuntimeStatus(
+                db.submissionWindows.kpiRealisasi,
+                nowMs,
+              ).isOpenNow;
+              const penilaianIsOpen = getWindowRuntimeStatus(
+                db.submissionWindows.penilaian,
+                nowMs,
+              ).isOpenNow;
               const prokerIsOpen = getWindowRuntimeStatus(
                 db.submissionWindows.proker,
                 nowMs,
@@ -307,8 +315,12 @@ export default function App() {
               ).isOpenNow;
               const showRedNotif =
                 role === 'Pegawai' &&
-                ((item.id === 'proker_lpj' && (prokerIsOpen || lpjIsOpen)) ||
-                  (item.id === 'rab' && rabIsOpen));
+                ((item.id === 'kpi' && kpiIsOpen) ||
+                  (item.id === 'proker_lpj' && (prokerIsOpen || lpjIsOpen)) ||
+                  (item.id === 'rab' && rabIsOpen) ||
+                  (item.id === 'penilaian' &&
+                    isPenilaiActive &&
+                    penilaianIsOpen));
 
               return (
                 <button
@@ -469,6 +481,8 @@ export default function App() {
               periode={periode}
               employees={db.employees}
               kpis={db.kpis}
+              submissionWindows={db.submissionWindows}
+              onUpdateSubmissionWindow={updateSubmissionWindow}
               onAddKpi={addKpi}
               onCopyKpisBatch={copyKpisBatch}
               onUpdateKpi={updateKpi}
@@ -529,6 +543,7 @@ export default function App() {
               summaries={db.summaries}
               prokers={db.prokers}
               lpjs={db.lpjs}
+              submissionWindows={db.submissionWindows}
               onUpdateKpi={updateKpi}
               onUpsertSummary={upsertEvaluationSummary}
               onOpenRapot={(empId) => handleNavigate('rapot', empId)}

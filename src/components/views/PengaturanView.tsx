@@ -87,6 +87,20 @@ export function PengaturanView({
     schedule: SubmissionWindowSchedule;
   }[] = [
     {
+      key: 'kpiRealisasi',
+      title: 'Periode Pengisian KPI & Realisasi (Pegawai)',
+      description:
+        'Tentukan tanggal dan jam pembukaan hingga penutupan bagi pegawai untuk mengisi laporan realisasi KPI.',
+      schedule: submissionWindows.kpiRealisasi,
+    },
+    {
+      key: 'penilaian',
+      title: 'Periode Penilaian Kinerja (Penilai)',
+      description:
+        'Tentukan tanggal dan jam pembukaan hingga penutupan bagi pejabat penilai untuk mengisi skor dan finalisasi rapot pegawai.',
+      schedule: submissionWindows.penilaian,
+    },
+    {
       key: 'proker',
       title: 'Periode Pengisian Program Kerja (Proker)',
       description:
@@ -116,8 +130,8 @@ export function PengaturanView({
           Pengaturan Aplikasi & Jadwal Pengisian
         </h1>
         <p className="mt-1 text-sm text-slate-500">
-          Atur tanggal dan waktu pembukaan/penutupan pengisian Proker, LPJ, RAB
-          serta ubah logo resmi aplikasi.
+          Atur tanggal dan waktu pembukaan/penutupan pengisian KPI & Realisasi,
+          Penilaian Kinerja, Proker, LPJ, RAB serta ubah logo resmi aplikasi.
         </p>
       </div>
 
@@ -127,12 +141,12 @@ export function PengaturanView({
           <FolderLock className="w-5 h-5 text-blue-800" />
           <div>
             <h2 className="text-base font-semibold text-slate-900">
-              Jadwal Buka / Tutup Periode Pengisian Pegawai
+              Jadwal Buka / Tutup Periode Pengisian & Penilaian
             </h2>
             <p className="text-xs text-slate-500">
               Jadwal ini tampil otomatis di Dashboard Pegawai beserta hitungan
               jam menuju pembukaan dan penutupan. Notifikasi merah "Silahkan
-              diisi" aktif di menu kiri selama pengisian sedang dibuka.
+              diisi" aktif di menu kiri selama periode sedang dibuka.
             </p>
           </div>
         </div>

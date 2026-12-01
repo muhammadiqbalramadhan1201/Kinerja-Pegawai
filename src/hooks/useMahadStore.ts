@@ -40,6 +40,10 @@ function loadDatabase(): MahadDatabase {
       | undefined;
 
     const submissionWindows: SubmissionWindows = {
+      kpiRealisasi:
+        rawWin?.kpiRealisasi ?? INITIAL_MAHAD_DATA.submissionWindows.kpiRealisasi,
+      penilaian:
+        rawWin?.penilaian ?? INITIAL_MAHAD_DATA.submissionWindows.penilaian,
       proker:
         rawWin?.proker ??
         ({
@@ -69,26 +73,34 @@ function loadDatabase(): MahadDatabase {
         }),
     };
 
+    const rawEmployees = parsed.employees ?? INITIAL_MAHAD_DATA.employees;
+
     return {
-      employees: (parsed.employees ?? INITIAL_MAHAD_DATA.employees).map(
-        (emp) => {
-          const seedMatch = INITIAL_MAHAD_DATA.employees.find(
-            (s) => s.id === emp.id,
-          );
-          return {
-            ...emp,
-            isPenilai:
-              typeof emp.isPenilai === 'boolean'
-                ? emp.isPenilai
-                : emp.id === 'emp-1',
-            username:
-              emp.username ||
-              seedMatch?.username ||
-              emp.niy.toLowerCase().replace(/[^a-z0-9]/g, ''),
-            password: emp.password || seedMatch?.password || '123456',
-          };
-        },
-      ),
+      employees: rawEmployees.map((emp) => {
+        const seedMatch = INITIAL_MAHAD_DATA.employees.find(
+          (s) => s.id === emp.id,
+        );
+        const resolvedPenilai =
+          typeof emp.isPenilai === 'boolean'
+            ? emp.isPenilai
+            : emp.id === 'emp-1';
+        const resolvedTargets = Array.isArray(emp.penilaiTargetIds)
+          ? emp.penilaiTargetIds.filter((tid) => tid !== emp.id)
+          : resolvedPenilai
+            ? seedMatch?.penilaiTargetIds ??
+              rawEmployees.filter((x) => x.id !== emp.id).map((x) => x.id)
+            : [];
+        return {
+          ...emp,
+          isPenilai: resolvedPenilai,
+          penilaiTargetIds: resolvedTargets,
+          username:
+            emp.username ||
+            seedMatch?.username ||
+            emp.niy.toLowerCase().replace(/[^a-z0-9]/g, ''),
+          password: emp.password || seedMatch?.password || '123456',
+        };
+      }),
       kpis: [...existingKpis, ...missingHistoricalKpis],
       summaries: parsed.summaries ?? INITIAL_MAHAD_DATA.summaries,
       prokers: parsed.prokers ?? INITIAL_MAHAD_DATA.prokers,
@@ -145,7 +157,14 @@ export function useMahadStore() {
   const deleteEmployee = (id: string) => {
     setDb((prev) => ({
       ...prev,
-      employees: prev.employees.filter((e) => e.id !== id),
+      employees: prev.employees
+        .filter((e) => e.id !== id)
+        .map((e) => ({
+          ...e,
+          penilaiTargetIds: (e.penilaiTargetIds ?? []).filter(
+            (tid) => tid !== id,
+          ),
+        })),
       kpis: prev.kpis.filter((k) => k.employeeId !== id),
       summaries: prev.summaries.filter((s) => s.employeeId !== id),
       prokers: prev.prokers.filter((p) => p.employeeId !== id),

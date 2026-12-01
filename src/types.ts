@@ -27,6 +27,7 @@ export interface Employee {
   niy: string;
   jabatan: string;
   isPenilai: boolean;
+  penilaiTargetIds?: string[];
   username: string;
   password: string;
 }
@@ -142,6 +143,8 @@ export interface SubmissionWindowSchedule {
 }
 
 export interface SubmissionWindows {
+  kpiRealisasi: SubmissionWindowSchedule;
+  penilaian: SubmissionWindowSchedule;
   proker: SubmissionWindowSchedule;
   lpj: SubmissionWindowSchedule;
   rab: SubmissionWindowSchedule;

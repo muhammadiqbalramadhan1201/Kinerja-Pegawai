@@ -1,9 +1,11 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
   Copy,
   Eye,
+  Info,
+  Lock,
   Pencil,
   Plus,
   Trash2,
@@ -13,9 +15,17 @@ import {
   JenisPegawai,
   KpiItem,
   KpiJenis,
+  SubmissionWindowSchedule,
+  SubmissionWindows,
   UserRole,
 } from '../../types';
-import { PERIODES, calculateWeightedScore } from '../../utils/calculations';
+import {
+  PERIODES,
+  calculateWeightedScore,
+  formatDateTimeIndo,
+  formatHoursCountdown,
+  getWindowRuntimeStatus,
+} from '../../utils/calculations';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Modal } from '../ui/Modal';
 import { StatusText } from '../ui/StatusText';
@@ -26,6 +36,11 @@ interface KpiViewProps {
   periode: string;
   employees: Employee[];
   kpis: KpiItem[];
+  submissionWindows: SubmissionWindows;
+  onUpdateSubmissionWindow: (
+    key: keyof SubmissionWindows,
+    patch: Partial<SubmissionWindowSchedule>,
+  ) => void;
   onAddKpi: (
     data: Omit<
       KpiItem,
@@ -75,6 +90,8 @@ export function KpiView({
   periode,
   employees,
   kpis,
+  submissionWindows,
+  onUpdateSubmissionWindow,
   onAddKpi,
   onCopyKpisBatch,
   onUpdateKpi,
@@ -83,6 +100,35 @@ export function KpiView({
 }: KpiViewProps) {
   const isPenilaiPegawai = role === 'Pegawai' && activeEmployee.isPenilai;
   const [pegawaiScope, setPegawaiScope] = useState<'saya' | 'bawahan'>('saya');
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 30000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const kpiRuntime = getWindowRuntimeStatus(
+    submissionWindows.kpiRealisasi,
+    nowMs,
+  );
+
+  const assignedTargetIds = activeEmployee.penilaiTargetIds ?? [];
+  const browsableEmployees = useMemo(() => {
+    if (role === 'Admin') return employees;
+    if (isPenilaiPegawai && pegawaiScope === 'bawahan') {
+      return employees.filter(
+        (e) => e.id !== activeEmployee.id && assignedTargetIds.includes(e.id),
+      );
+    }
+    return [activeEmployee];
+  }, [
+    role,
+    isPenilaiPegawai,
+    pegawaiScope,
+    employees,
+    activeEmployee,
+    assignedTargetIds,
+  ]);
 
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>(
     employees[1]?.id ?? employees[0]?.id ?? '',
@@ -93,12 +139,13 @@ export function KpiView({
 
   const effectiveEmployeeId = !canBrowseAll
     ? activeEmployee.id
-    : employees.some((e) => e.id === selectedEmployeeId)
+    : browsableEmployees.some((e) => e.id === selectedEmployeeId)
       ? selectedEmployeeId
-      : (employees[0]?.id ?? '');
+      : (browsableEmployees[0]?.id ?? '');
 
   const currentEmployee =
-    employees.find((e) => e.id === effectiveEmployeeId) ?? activeEmployee;
+    browsableEmployees.find((e) => e.id === effectiveEmployeeId) ??
+    (canBrowseAll ? browsableEmployees[0] : activeEmployee);
 
   const employeeKpis = useMemo(
     () =>
@@ -311,8 +358,9 @@ export function KpiView({
   };
 
   const isAdmin = role === 'Admin';
-  const canEditRealisasi =
+  const isViewingOwnKpi =
     role === 'Pegawai' && effectiveEmployeeId === activeEmployee.id;
+  const canEditRealisasi = isViewingOwnKpi && kpiRuntime.isOpenNow;
 
   const weightStatusColor =
     totalBobot === 100
@@ -342,6 +390,37 @@ export function KpiView({
             <>
               <button
                 type="button"
+                onClick={() => {
+                  if (kpiRuntime.isOpenNow) {
+                    onUpdateSubmissionWindow('kpiRealisasi', { isOpen: false });
+                  } else {
+                    const now = new Date();
+                    const nextWeek = new Date(now.getTime() + 7 * 86400000);
+                    const toLocal = (d: Date) =>
+                      new Date(d.getTime() - d.getTimezoneOffset() * 60000)
+                        .toISOString()
+                        .slice(0, 16);
+                    const endMs = new Date(
+                      submissionWindows.kpiRealisasi.endAt,
+                    ).getTime();
+                    onUpdateSubmissionWindow('kpiRealisasi', {
+                      isOpen: true,
+                      startAt: toLocal(now),
+                      endAt:
+                        !Number.isNaN(endMs) && endMs > now.getTime()
+                          ? submissionWindows.kpiRealisasi.endAt
+                          : toLocal(nextWeek),
+                    });
+                  }
+                }}
+                className="px-3.5 py-2.5 text-xs font-semibold text-blue-900 bg-sky-50 border border-sky-300 rounded-lg hover:bg-sky-100 transition-colors whitespace-nowrap"
+              >
+                {kpiRuntime.isOpenNow
+                  ? 'Tutup Pengisian Realisasi'
+                  : 'Buka Pengisian Realisasi'}
+              </button>
+              <button
+                type="button"
                 onClick={openCopyModal}
                 className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-blue-900 bg-sky-50 border border-sky-300 rounded-lg hover:bg-sky-100 transition-colors whitespace-nowrap"
               >
@@ -358,17 +437,102 @@ export function KpiView({
               </button>
             </>
           )}
-          {isPenilaiPegawai && pegawaiScope === 'bawahan' && (
-            <button
-              type="button"
-              onClick={() => onNavigateToPenilaian(effectiveEmployeeId)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900 transition-colors whitespace-nowrap"
-            >
-              Nilai KPI Pegawai Ini
-            </button>
-          )}
+          {isPenilaiPegawai &&
+            pegawaiScope === 'bawahan' &&
+            effectiveEmployeeId && (
+              <button
+                type="button"
+                onClick={() => onNavigateToPenilaian(effectiveEmployeeId)}
+                className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900 transition-colors whitespace-nowrap"
+              >
+                Nilai KPI Pegawai Ini
+              </button>
+            )}
         </div>
       </div>
+
+      {/* Admin Schedule Status Banner */}
+      {isAdmin && (
+        <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-600">
+          <div className="flex items-center gap-2.5">
+            <Info className="w-4 h-4 text-blue-800 shrink-0" />
+            <span>
+              Jadwal Pengisian Realisasi KPI Pegawai:{' '}
+              <strong>
+                {formatDateTimeIndo(submissionWindows.kpiRealisasi.startAt)} s/d{' '}
+                {formatDateTimeIndo(submissionWindows.kpiRealisasi.endAt)}
+              </strong>
+            </span>
+          </div>
+          <span className="font-semibold text-slate-700 shrink-0">
+            Status:{' '}
+            {kpiRuntime.isOpenNow ? (
+              <span className="text-red-600">
+                Dibuka (Kurang {formatHoursCountdown(kpiRuntime.msToClose)})
+              </span>
+            ) : kpiRuntime.state === 'upcoming' ? (
+              <span className="text-blue-800">
+                Segera Dibuka ({formatHoursCountdown(kpiRuntime.msToOpen)})
+              </span>
+            ) : (
+              <span className="text-slate-500">{kpiRuntime.badgeLabel}</span>
+            )}
+          </span>
+        </div>
+      )}
+
+      {/* Pegawai Schedule Banner */}
+      {isViewingOwnKpi && !kpiRuntime.isOpenNow && (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex items-center gap-3 text-xs font-medium text-amber-900">
+          <Lock className="w-4 h-4 shrink-0" />
+          <span>
+            {kpiRuntime.state === 'upcoming' ? (
+              <>
+                Pengisian realisasi KPI akan dibuka pada{' '}
+                <strong>
+                  {formatDateTimeIndo(submissionWindows.kpiRealisasi.startAt)}
+                </strong>{' '}
+                s/d{' '}
+                <strong>
+                  {formatDateTimeIndo(submissionWindows.kpiRealisasi.endAt)}
+                </strong>{' '}
+                (Kurang{' '}
+                <strong>{formatHoursCountdown(kpiRuntime.msToOpen)}</strong>{' '}
+                lagi dibuka, kurang{' '}
+                <strong>{formatHoursCountdown(kpiRuntime.msToClose)}</strong>{' '}
+                lagi ditutup).
+              </>
+            ) : (
+              <>
+                Periode pengisian realisasi KPI saat ini sedang{' '}
+                <strong>{kpiRuntime.badgeLabel}</strong>. Hubungi Admin apabila
+                perlu membuka pengisian kembali.
+              </>
+            )}
+          </span>
+        </div>
+      )}
+
+      {isViewingOwnKpi && kpiRuntime.isOpenNow && (
+        <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+          <div className="flex items-center gap-2.5">
+            <Info className="w-4 h-4 text-blue-800 shrink-0" />
+            <span>
+              Periode Pengisian KPI & Realisasi dibuka:{' '}
+              <strong>
+                {formatDateTimeIndo(submissionWindows.kpiRealisasi.startAt)}
+              </strong>{' '}
+              s/d{' '}
+              <strong>
+                {formatDateTimeIndo(submissionWindows.kpiRealisasi.endAt)}
+              </strong>
+            </span>
+          </div>
+          <span className="font-semibold text-red-600 tabular-nums">
+            Kurang {formatHoursCountdown(kpiRuntime.msToClose)} lagi ditutup
+          </span>
+        </div>
+      )}
 
       {copyNotice && (
         <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs font-medium text-emerald-800 flex items-center justify-between gap-2">
@@ -408,53 +572,66 @@ export function KpiView({
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Pantau KPI Pegawai (Penilai)
+            Pantau KPI Pegawai ({assignedTargetIds.length})
           </button>
         </div>
       )}
 
-      {/* Employee Selector & Bobot Meter */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-        <div className="flex-1 min-w-0">
-          {canBrowseAll ? (
-            <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-              <label
-                htmlFor="kpi-employee-select"
-                className="text-xs font-medium text-slate-500 whitespace-nowrap"
-              >
-                Pilih Pegawai:
-              </label>
-              <select
-                id="kpi-employee-select"
-                value={effectiveEmployeeId}
-                onChange={(e) => setSelectedEmployeeId(e.target.value)}
-                className="w-full sm:max-w-md px-3 py-2 text-sm font-medium text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:border-blue-700"
-              >
-                {employees.map((emp) => {
-                  const empBobot = kpis
-                    .filter(
-                      (k) => k.employeeId === emp.id && k.periode === periode,
-                    )
-                    .reduce((s, i) => s + i.bobot, 0);
-                  return (
-                    <option key={emp.id} value={emp.id}>
-                      {emp.nama} — {emp.jabatan} (Bobot: {empBobot}%)
-                    </option>
-                  );
-                })}
-              </select>
-            </div>
-          ) : (
-            <div>
-              <p className="text-sm font-semibold text-slate-900">
-                {currentEmployee.nama}
-              </p>
-              <p className="text-xs text-slate-500">
-                NIY {currentEmployee.niy} · {currentEmployee.jabatan}
-              </p>
-            </div>
-          )}
+      {canBrowseAll && browsableEmployees.length === 0 ? (
+        <div className="bg-white border border-slate-200 rounded-xl p-10 text-center">
+          <p className="text-sm font-semibold text-slate-800">
+            Belum ada pegawai yang ditugaskan kepada Anda untuk dipantau/dinilai.
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            Hubungi Admin untuk memilih daftar pegawai yang Anda nilai pada menu
+            Data Pegawai.
+          </p>
         </div>
+      ) : (
+        <>
+          {/* Employee Selector & Bobot Meter */}
+          <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+            <div className="flex-1 min-w-0">
+              {canBrowseAll ? (
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                  <label
+                    htmlFor="kpi-employee-select"
+                    className="text-xs font-medium text-slate-500 whitespace-nowrap"
+                  >
+                    Pilih Pegawai:
+                  </label>
+                  <select
+                    id="kpi-employee-select"
+                    value={effectiveEmployeeId}
+                    onChange={(e) => setSelectedEmployeeId(e.target.value)}
+                    className="w-full sm:max-w-md px-3 py-2 text-sm font-medium text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:border-blue-700"
+                  >
+                    {browsableEmployees.map((emp) => {
+                      const empBobot = kpis
+                        .filter(
+                          (k) =>
+                            k.employeeId === emp.id && k.periode === periode,
+                        )
+                        .reduce((s, i) => s + i.bobot, 0);
+                      return (
+                        <option key={emp.id} value={emp.id}>
+                          {emp.nama} — {emp.jabatan} (Bobot: {empBobot}%)
+                        </option>
+                      );
+                    })}
+                  </select>
+                </div>
+              ) : (
+                <div>
+                  <p className="text-sm font-semibold text-slate-900">
+                    {currentEmployee?.nama}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    NIY {currentEmployee?.niy} · {currentEmployee?.jabatan}
+                  </p>
+                </div>
+              )}
+            </div>
 
         {/* Visual Total Weight Indicator */}
         <div className="w-full lg:w-80 shrink-0">
@@ -609,6 +786,8 @@ export function KpiView({
           </div>
         )}
       </div>
+        </>
+      )}
 
       {/* Modal Add / Edit KPI (Admin) */}
       <Modal
@@ -860,6 +1039,13 @@ export function KpiView({
                 </p>
                 <p>{realisasiTarget.catatanPenilai}</p>
               </div>
+            )}
+
+            {isViewingOwnKpi && !kpiRuntime.isOpenNow && (
+              <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                Pengisian realisasi sedang {kpiRuntime.badgeLabel.toLowerCase()},
+                sehingga kolom realisasi hanya dapat dibaca.
+              </p>
             )}
 
             <div className="pt-4 border-t border-slate-200 flex items-center justify-end gap-3">

@@ -138,11 +138,19 @@ export function ProkerLpjView({
     title: string;
   } | null>(null);
 
+  const assignedTargetIds = activeEmployee.penilaiTargetIds ?? [];
+
   const visibleProkers = useMemo(() => {
     return prokers.filter((p) => {
       if (p.periode !== periode) return false;
       if (isFillingOwn && p.employeeId !== activeEmployee.id) return false;
-      if (isReviewingOthers && p.employeeId === activeEmployee.id) return false;
+      if (
+        isReviewingOthers &&
+        (p.employeeId === activeEmployee.id ||
+          !assignedTargetIds.includes(p.employeeId))
+      ) {
+        return false;
+      }
       if (
         !isFillingOwn &&
         filterEmployee !== 'Semua' &&
@@ -158,6 +166,7 @@ export function ProkerLpjView({
     periode,
     isFillingOwn,
     isReviewingOthers,
+    assignedTargetIds,
     activeEmployee.id,
     filterEmployee,
     filterStatus,
@@ -167,7 +176,13 @@ export function ProkerLpjView({
     return lpjs.filter((l) => {
       if (l.periode !== periode) return false;
       if (isFillingOwn && l.employeeId !== activeEmployee.id) return false;
-      if (isReviewingOthers && l.employeeId === activeEmployee.id) return false;
+      if (
+        isReviewingOthers &&
+        (l.employeeId === activeEmployee.id ||
+          !assignedTargetIds.includes(l.employeeId))
+      ) {
+        return false;
+      }
       if (
         !isFillingOwn &&
         filterEmployee !== 'Semua' &&
@@ -183,6 +198,7 @@ export function ProkerLpjView({
     periode,
     isFillingOwn,
     isReviewingOthers,
+    assignedTargetIds,
     activeEmployee.id,
     filterEmployee,
     filterStatus,
@@ -350,14 +366,24 @@ export function ProkerLpjView({
   const prokerCount = prokers.filter((p) => {
     if (p.periode !== periode) return false;
     if (isFillingOwn) return p.employeeId === activeEmployee.id;
-    if (isReviewingOthers) return p.employeeId !== activeEmployee.id;
+    if (isReviewingOthers) {
+      return (
+        p.employeeId !== activeEmployee.id &&
+        assignedTargetIds.includes(p.employeeId)
+      );
+    }
     return true;
   }).length;
 
   const lpjCount = lpjs.filter((l) => {
     if (l.periode !== periode) return false;
     if (isFillingOwn) return l.employeeId === activeEmployee.id;
-    if (isReviewingOthers) return l.employeeId !== activeEmployee.id;
+    if (isReviewingOthers) {
+      return (
+        l.employeeId !== activeEmployee.id &&
+        assignedTargetIds.includes(l.employeeId)
+      );
+    }
     return true;
   }).length;
 
@@ -603,7 +629,10 @@ export function ProkerLpjView({
               <option value="Semua">Semua Pegawai</option>
               {employees
                 .filter(
-                  (emp) => !isReviewingOthers || emp.id !== activeEmployee.id,
+                  (emp) =>
+                    !isReviewingOthers ||
+                    (emp.id !== activeEmployee.id &&
+                      assignedTargetIds.includes(emp.id)),
                 )
                 .map((emp) => (
                   <option key={emp.id} value={emp.id}>
