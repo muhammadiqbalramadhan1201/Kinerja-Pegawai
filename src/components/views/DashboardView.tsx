@@ -1,5 +1,7 @@
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
+  CalendarClock,
   ClipboardCheck,
   FileCheck2,
   FolderKanban,
@@ -14,13 +16,25 @@ import {
   LpjItem,
   NavSection,
   ProkerItem,
+  RabItem,
+  SubmissionWindows,
   UserRole,
 } from '../../types';
 import {
+  PERIODES,
   calculateEmployeeKpiMetrics,
-  formatRupiah,
+  extractAcademicYear,
+  formatDateTimeIndo,
+  formatHoursCountdown,
   getPredikatKinerja,
+  getWindowRuntimeStatus,
 } from '../../utils/calculations';
+import {
+  AdminRabBarChart,
+  AdminRapotBarChart,
+  YearlyRapotChart,
+  YearlyRapotPoint,
+} from '../ui/DashboardCharts';
 import { StatusText } from '../ui/StatusText';
 
 interface DashboardViewProps {
@@ -32,6 +46,8 @@ interface DashboardViewProps {
   summaries: EvaluationSummary[];
   prokers: ProkerItem[];
   lpjs: LpjItem[];
+  rabs: RabItem[];
+  submissionWindows: SubmissionWindows;
   onNavigate: (section: NavSection, employeeId?: string) => void;
 }
 
@@ -44,11 +60,69 @@ export function DashboardView({
   summaries,
   prokers,
   lpjs,
+  rabs,
+  submissionWindows,
   onNavigate,
 }: DashboardViewProps) {
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 15000);
+    return () => window.clearInterval(id);
+  }, []);
+
   const periodKpis = kpis.filter((k) => k.periode === periode);
   const periodProkers = prokers.filter((p) => p.periode === periode);
   const periodLpjs = lpjs.filter((l) => l.periode === periode);
+  const periodRabs = rabs.filter((r) => r.periode === periode);
+
+  const yearlyRapotData: YearlyRapotPoint[] = useMemo(() => {
+    const allYears = Array.from(
+      new Set([
+        ...PERIODES.map((p) => extractAcademicYear(p)),
+        ...kpis
+          .filter((k) => k.employeeId === activeEmployee.id)
+          .map((k) => extractAcademicYear(k.periode)),
+      ]),
+    ).sort();
+
+    return allYears.map((year) => {
+      const yearPeriodNames = Array.from(
+        new Set(
+          [
+            ...PERIODES,
+            ...kpis.map((k) => k.periode),
+          ].filter((p) => extractAcademicYear(p) === year),
+        ),
+      );
+      const periodScores: number[] = [];
+      yearPeriodNames.forEach((pName) => {
+        const pKpis = kpis.filter(
+          (k) => k.employeeId === activeEmployee.id && k.periode === pName,
+        );
+        const m = calculateEmployeeKpiMetrics(pKpis);
+        if (m.scoredCount > 0) {
+          periodScores.push(m.totalNilaiAkhir);
+        }
+      });
+
+      const avg =
+        periodScores.length > 0
+          ? Number(
+              (
+                periodScores.reduce((a, b) => a + b, 0) / periodScores.length
+              ).toFixed(2),
+            )
+          : 0;
+
+      return {
+        year,
+        averageScore: avg,
+        hasScore: periodScores.length > 0,
+        periodCount: periodScores.length,
+      };
+    });
+  }, [kpis, activeEmployee.id]);
 
   if (role === 'Pegawai') {
     const myKpis = periodKpis.filter((k) => k.employeeId === activeEmployee.id);
@@ -74,7 +148,7 @@ export function DashboardView({
       <div className="space-y-6">
         <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
           <div>
-            <p className="text-xs font-medium text-teal-700">
+            <p className="text-xs font-medium text-blue-800">
               {activeEmployee.isPenilai
                 ? `Beranda Pegawai & Penilai Kinerja · ${periode}`
                 : `Beranda Pegawai · ${periode}`}
@@ -86,7 +160,7 @@ export function DashboardView({
               NIY {activeEmployee.niy} · {activeEmployee.jabatan} ·{' '}
               {activeEmployee.jenisPegawai}
               {activeEmployee.isPenilai && (
-                <span className="ml-2 inline-flex items-center gap-1 font-semibold text-teal-700">
+                <span className="ml-2 inline-flex items-center gap-1 font-semibold text-blue-800">
                   <ShieldCheck className="w-3.5 h-3.5" /> Penilai Kinerja
                 </span>
               )}
@@ -97,7 +171,7 @@ export function DashboardView({
               <button
                 type="button"
                 onClick={() => onNavigate('penilaian')}
-                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900 transition-colors whitespace-nowrap"
               >
                 <ClipboardCheck className="w-4 h-4" />
                 Nilai Kinerja Pegawai
@@ -116,7 +190,7 @@ export function DashboardView({
               className={`inline-flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
                 activeEmployee.isPenilai
                   ? 'text-slate-700 bg-white border border-slate-300 hover:bg-slate-50'
-                  : 'text-white bg-teal-700 hover:bg-teal-800'
+                  : 'text-white bg-blue-800 hover:bg-blue-900'
               }`}
             >
               <Printer className="w-4 h-4" />
@@ -137,7 +211,7 @@ export function DashboardView({
             </p>
             <p className="mt-1 text-xs text-slate-500">
               Predikat:{' '}
-              <span className="font-semibold text-teal-700">
+              <span className="font-semibold text-blue-800">
                 {myMetrics.predikat.label}
                 {myMetrics.predikat.arab !== '-'
                   ? ` (${myMetrics.predikat.arab})`
@@ -183,6 +257,142 @@ export function DashboardView({
           </div>
         </div>
 
+        {/* Schedule Countdown + Yearly Rapot Chart */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          {/* Jadwal Pembukaan & Penutupan Pengisian */}
+          <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col">
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center gap-2.5">
+              <CalendarClock className="w-4 h-4 text-blue-800 shrink-0" />
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  Jadwal Periode Pengisian
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Hitung mundur otomatis pembukaan & penutupan oleh Admin
+                </p>
+              </div>
+            </div>
+            <div className="divide-y divide-slate-100 flex-1">
+              {[
+                {
+                  key: 'proker',
+                  label: 'Program Kerja (Proker)',
+                  schedule: submissionWindows.proker,
+                  targetSection: 'proker_lpj' as NavSection,
+                },
+                {
+                  key: 'lpj',
+                  label: 'Laporan Pertanggungjawaban (LPJ)',
+                  schedule: submissionWindows.lpj,
+                  targetSection: 'proker_lpj' as NavSection,
+                },
+                {
+                  key: 'rab',
+                  label: 'Rencana Anggaran Biaya (RAB)',
+                  schedule: submissionWindows.rab,
+                  targetSection: 'rab' as NavSection,
+                },
+              ].map((win) => {
+                const rt = getWindowRuntimeStatus(win.schedule, nowMs);
+                return (
+                  <div key={win.key} className="p-4 sm:px-6 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm font-semibold text-slate-900">
+                        {win.label}
+                      </p>
+                      <span
+                        className={`text-xs font-semibold shrink-0 ${
+                          rt.state === 'open'
+                            ? 'text-red-600'
+                            : rt.state === 'upcoming'
+                              ? 'text-blue-800'
+                              : 'text-slate-500'
+                        }`}
+                      >
+                        {rt.badgeLabel}
+                      </span>
+                    </div>
+
+                    <p className="text-xs text-slate-600">
+                      Jadwal:{' '}
+                      <span className="font-medium text-slate-800">
+                        {formatDateTimeIndo(win.schedule.startAt)}
+                      </span>{' '}
+                      s/d{' '}
+                      <span className="font-medium text-slate-800">
+                        {formatDateTimeIndo(win.schedule.endAt)}
+                      </span>
+                    </p>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      {rt.state === 'upcoming' && (
+                        <div className="space-y-0.5 text-slate-700 tabular-nums">
+                          <p>
+                            Dibuka dalam:{' '}
+                            <strong className="text-blue-800">
+                              Kurang {formatHoursCountdown(rt.msToOpen)}
+                            </strong>
+                          </p>
+                          <p>
+                            Ditutup dalam:{' '}
+                            <strong className="text-slate-900">
+                              Kurang {formatHoursCountdown(rt.msToClose)}
+                            </strong>
+                          </p>
+                        </div>
+                      )}
+                      {rt.state === 'open' && (
+                        <p className="text-red-600 font-semibold tabular-nums">
+                          Batas akhir: Kurang {formatHoursCountdown(rt.msToClose)}{' '}
+                          lagi ditutup
+                        </p>
+                      )}
+                      {rt.state === 'closed' && (
+                        <p className="text-slate-500">
+                          Pengisian saat ini tidak dibuka.
+                        </p>
+                      )}
+
+                      {rt.isOpenNow && (
+                        <button
+                          type="button"
+                          onClick={() => onNavigate(win.targetSection)}
+                          className="text-xs font-semibold text-blue-800 hover:underline whitespace-nowrap"
+                        >
+                          Isi Sekarang →
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Grafik Rekap Nilai Rapot Tiap Tahun */}
+          <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-6 flex flex-col justify-between">
+            <div className="flex items-start justify-between gap-3 mb-4">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  Grafik Rekap Nilai Rapot Tiap Tahun
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Perkembangan rata-rata nilai kinerja {activeEmployee.nama} per
+                  tahun ajaran
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigate('rapot', activeEmployee.id)}
+                className="inline-flex items-center gap-1 text-xs font-medium text-blue-800 hover:text-blue-900 whitespace-nowrap"
+              >
+                Lihat Rapot <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <YearlyRapotChart data={yearlyRapotData} />
+          </div>
+        </div>
+
         {/* If this Pegawai is designated as Penilai, show their evaluation queue */}
         {activeEmployee.isPenilai && (
           <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
@@ -199,7 +409,7 @@ export function DashboardView({
               <button
                 type="button"
                 onClick={() => onNavigate('penilaian')}
-                className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:text-teal-800 whitespace-nowrap"
+                className="inline-flex items-center gap-1 text-xs font-medium text-blue-800 hover:text-blue-900 whitespace-nowrap"
               >
                 Buka Meja Penilaian <ArrowRight className="w-3.5 h-3.5" />
               </button>
@@ -252,7 +462,7 @@ export function DashboardView({
                           <button
                             type="button"
                             onClick={() => onNavigate('penilaian', emp.id)}
-                            className="text-xs font-medium text-teal-700 hover:underline whitespace-nowrap"
+                            className="text-xs font-medium text-blue-800 hover:underline whitespace-nowrap"
                           >
                             Nilai Sekarang
                           </button>
@@ -280,7 +490,7 @@ export function DashboardView({
               <button
                 type="button"
                 onClick={() => onNavigate('kpi')}
-                className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:text-teal-800 whitespace-nowrap"
+                className="inline-flex items-center gap-1 text-xs font-medium text-blue-800 hover:text-blue-900 whitespace-nowrap"
               >
                 Update Realisasi <ArrowRight className="w-3.5 h-3.5" />
               </button>
@@ -349,7 +559,7 @@ export function DashboardView({
             <button
               type="button"
               onClick={() => onNavigate('proker_lpj')}
-              className="mt-6 w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-teal-700 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100/70 transition-colors"
+              className="mt-6 w-full inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900 transition-colors"
             >
               <FolderKanban className="w-4 h-4" />
               Isi / Kelola Proker & LPJ Saya
@@ -393,7 +603,7 @@ export function DashboardView({
     <div className="space-y-6">
       <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
         <div>
-          <p className="text-xs font-medium text-teal-700">
+          <p className="text-xs font-medium text-blue-800">
             Ringkasan Kinerja Kelembagaan · {periode}
           </p>
           <h1 className="mt-1 text-2xl font-bold text-slate-900 tracking-tight">
@@ -415,7 +625,7 @@ export function DashboardView({
           <button
             type="button"
             onClick={() => onNavigate('kpi')}
-            className="px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap"
+            className="px-4 py-2 text-sm font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900 transition-colors whitespace-nowrap"
           >
             Tugaskan KPI
           </button>
@@ -426,7 +636,7 @@ export function DashboardView({
         <div className="bg-white border border-slate-200 rounded-xl p-5">
           <div className="flex items-center justify-between text-slate-500">
             <span className="text-xs font-medium">Total Pegawai Aktif</span>
-            <Users className="w-4 h-4 text-teal-700" aria-hidden="true" />
+            <Users className="w-4 h-4 text-blue-800" aria-hidden="true" />
           </div>
           <p className="mt-2 text-3xl font-bold text-slate-900 tabular-nums">
             {employees.length}
@@ -440,7 +650,7 @@ export function DashboardView({
           <div className="flex items-center justify-between text-slate-500">
             <span className="text-xs font-medium">Rata-Rata Kinerja Ma'had</span>
             <ClipboardCheck
-              className="w-4 h-4 text-teal-700"
+              className="w-4 h-4 text-blue-800"
               aria-hidden="true"
             />
           </div>
@@ -451,7 +661,7 @@ export function DashboardView({
           </p>
           <p className="mt-1 text-xs text-slate-500">
             Predikat:{' '}
-            <span className="font-semibold text-teal-700">
+            <span className="font-semibold text-blue-800">
               {
                 getPredikatKinerja(
                   avgInstitutionScore,
@@ -495,6 +705,92 @@ export function DashboardView({
         </div>
       </div>
 
+      {/* Admin Charts: Nilai Rapot Setiap Pegawai & Total RAB Tiap Pegawai */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="bg-white border border-slate-200 rounded-xl p-6">
+          <div className="flex items-start justify-between gap-3 mb-4">
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">
+                Grafik Nilai Rapot Setiap Pegawai
+              </h2>
+              <p className="text-xs text-slate-500">
+                Perbandingan capaian nilai akhir rapot pegawai · {periode}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('rapot')}
+              className="inline-flex items-center gap-1 text-xs font-medium text-blue-800 hover:text-blue-900 whitespace-nowrap"
+            >
+              Semua Rapot <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <AdminRapotBarChart
+            data={employeeStats.map(({ emp, metrics }) => ({
+              employeeId: emp.id,
+              nama: emp.nama,
+              jabatan: emp.jabatan,
+              score: metrics.totalNilaiAkhir,
+              hasScore: metrics.scoredCount > 0,
+            }))}
+            onSelectEmployee={(empId) => onNavigate('rapot', empId)}
+          />
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-xl p-6">
+          <div className="flex items-start justify-between gap-3 mb-4">
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">
+                Grafik Total RAB Tiap Pegawai
+              </h2>
+              <p className="text-xs text-slate-500">
+                Rekapitulasi pengajuan anggaran biaya per pegawai · {periode}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('rab')}
+              className="inline-flex items-center gap-1 text-xs font-medium text-blue-800 hover:text-blue-900 whitespace-nowrap"
+            >
+              Kelola RAB <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <AdminRabBarChart
+            data={employees.map((emp) => {
+              const empRabs = periodRabs.filter((r) => r.employeeId === emp.id);
+              const calcTotal = (list: RabItem[]) =>
+                list.reduce(
+                  (sum, r) =>
+                    sum +
+                    r.rincianItems.reduce(
+                      (s, line) =>
+                        s + Number(line.volume || 0) * Number(line.hargaSatuan || 0),
+                      0,
+                    ),
+                  0,
+                );
+              const approvedAmount = calcTotal(
+                empRabs.filter((r) => r.status === 'Disetujui'),
+              );
+              const pendingAmount = calcTotal(
+                empRabs.filter(
+                  (r) => r.status === 'Diajukan' || r.status === 'Draft',
+                ),
+              );
+              return {
+                employeeId: emp.id,
+                nama: emp.nama,
+                jabatan: emp.jabatan,
+                approvedAmount,
+                pendingAmount,
+                totalAmount: approvedAmount + pendingAmount,
+              };
+            })}
+            onSelectEmployee={() => onNavigate('rab')}
+          />
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 bg-white border border-slate-200 rounded-xl overflow-hidden">
           <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
@@ -510,7 +806,7 @@ export function DashboardView({
             <button
               type="button"
               onClick={() => onNavigate('rapot')}
-              className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:text-teal-800 whitespace-nowrap"
+              className="inline-flex items-center gap-1 text-xs font-medium text-blue-800 hover:text-blue-900 whitespace-nowrap"
             >
               Buka Rapot <ArrowRight className="w-3.5 h-3.5" />
             </button>
@@ -537,7 +833,7 @@ export function DashboardView({
                       <p className="font-medium text-slate-900">
                         {emp.nama}
                         {emp.isPenilai && (
-                          <span className="ml-1.5 text-[11px] font-semibold text-teal-700">
+                          <span className="ml-1.5 text-[11px] font-semibold text-blue-800">
                             (Penilai)
                           </span>
                         )}
@@ -581,7 +877,7 @@ export function DashboardView({
                       <button
                         type="button"
                         onClick={() => onNavigate('rapot', emp.id)}
-                        className="text-xs font-medium text-teal-700 hover:text-teal-900 whitespace-nowrap"
+                        className="text-xs font-medium text-blue-800 hover:text-blue-950 whitespace-nowrap"
                       >
                         Lihat Rapot
                       </button>
@@ -609,7 +905,7 @@ export function DashboardView({
                 <button
                   type="button"
                   onClick={() => onNavigate('pegawai')}
-                  className="text-teal-700 hover:underline"
+                  className="text-blue-800 hover:underline"
                 >
                   Atur
                 </button>
@@ -626,7 +922,7 @@ export function DashboardView({
                       key={p.id}
                       className="flex items-center gap-2 text-xs text-slate-800"
                     >
-                      <ShieldCheck className="w-3.5 h-3.5 text-teal-700 shrink-0" />
+                      <ShieldCheck className="w-3.5 h-3.5 text-blue-800 shrink-0" />
                       <span className="font-medium">{p.nama}</span>
                       <span className="text-slate-400">· {p.jabatan}</span>
                     </li>
@@ -660,13 +956,13 @@ export function DashboardView({
                             Proker: {p.namaProgram}
                           </p>
                           <p className="text-xs text-slate-500">
-                            {owner?.nama} · {formatRupiah(p.anggaran)}
+                            {owner?.nama} · {p.waktuPelaksanaan}
                           </p>
                         </div>
                         <button
                           type="button"
                           onClick={() => onNavigate('proker_lpj')}
-                          className="text-xs font-medium text-teal-700 hover:underline shrink-0"
+                          className="text-xs font-medium text-blue-800 hover:underline shrink-0"
                         >
                           Pantau
                         </button>
@@ -685,13 +981,13 @@ export function DashboardView({
                             LPJ: {l.namaKegiatan}
                           </p>
                           <p className="text-xs text-slate-500">
-                            {owner?.nama} · {formatRupiah(l.realisasiAnggaran)}
+                            {owner?.nama} · {l.realisasiTarget}
                           </p>
                         </div>
                         <button
                           type="button"
                           onClick={() => onNavigate('proker_lpj')}
-                          className="text-xs font-medium text-teal-700 hover:underline shrink-0"
+                          className="text-xs font-medium text-blue-800 hover:underline shrink-0"
                         >
                           Pantau
                         </button>

@@ -7,7 +7,8 @@ export type NavSection =
   | 'proker_lpj'
   | 'rab'
   | 'penilaian'
-  | 'rapot';
+  | 'rapot'
+  | 'pengaturan';
 
 export type StatusPegawai = 'Tetap' | 'Kontrak' | 'Magang / Honorer';
 export type JenisPegawai =
@@ -80,7 +81,6 @@ export interface ProkerItem {
   namaProgram: string;
   tujuan: string;
   waktuPelaksanaan: string;
-  anggaran: number;
   kebutuhan: string;
   targetOutput: string;
   status: ProkerStatus;
@@ -102,7 +102,6 @@ export interface LpjItem {
   namaKegiatan: string;
   ringkasanPelaksanaan: string;
   realisasiTarget: string;
-  realisasiAnggaran: number;
   kendalaSolusi: string;
   tautanDokumentasi: string;
   status: LpjStatus;
@@ -115,6 +114,7 @@ export type RabStatus = 'Draft' | 'Diajukan' | 'Disetujui' | 'Ditolak';
 
 export interface RabLineItem {
   id: string;
+  komponen: string;
   uraian: string;
   volume: number;
   satuan: string;
@@ -135,6 +135,22 @@ export interface RabItem {
   updatedAt: string;
 }
 
+export interface SubmissionWindowSchedule {
+  isOpen: boolean;
+  startAt: string;
+  endAt: string;
+}
+
+export interface SubmissionWindows {
+  proker: SubmissionWindowSchedule;
+  lpj: SubmissionWindowSchedule;
+  rab: SubmissionWindowSchedule;
+}
+
+export interface AppSettings {
+  customLogoUrl: string | null;
+}
+
 export interface MahadDatabase {
   employees: Employee[];
   kpis: KpiItem[];
@@ -142,4 +158,7 @@ export interface MahadDatabase {
   prokers: ProkerItem[];
   lpjs: LpjItem[];
   rabs: RabItem[];
+  rabKomponens: string[];
+  submissionWindows: SubmissionWindows;
+  appSettings: AppSettings;
 }

@@ -11,7 +11,6 @@ import {
 import {
   calculateEmployeeKpiMetrics,
   calculateWeightedScore,
-  formatRupiah,
   formatTanggalIndo,
 } from '../../utils/calculations';
 import { MahadLogo } from '../ui/MahadLogo';
@@ -27,6 +26,7 @@ interface RapotViewProps {
   summaries: EvaluationSummary[];
   prokers: ProkerItem[];
   lpjs: LpjItem[];
+  customLogoUrl?: string | null;
 }
 
 export function RapotView({
@@ -39,6 +39,7 @@ export function RapotView({
   summaries,
   prokers,
   lpjs,
+  customLogoUrl,
 }: RapotViewProps) {
   const canSelectAnyEmployee =
     role === 'Admin' || (role === 'Pegawai' && activeEmployee.isPenilai);
@@ -111,7 +112,7 @@ export function RapotView({
                 id="rapot-emp-select"
                 value={targetEmployee.id}
                 onChange={(e) => setSelectedEmployeeId(e.target.value)}
-                className="w-full sm:max-w-md px-3 py-2 text-sm font-medium text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:border-teal-600"
+                className="w-full sm:max-w-md px-3 py-2 text-sm font-medium text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:border-blue-700"
               >
                 {employees.map((emp) => (
                   <option key={emp.id} value={emp.id}>
@@ -135,7 +136,7 @@ export function RapotView({
         <button
           type="button"
           onClick={handlePrint}
-          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap shrink-0"
+          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900 transition-colors whitespace-nowrap shrink-0"
         >
           <Printer className="w-4 h-4" />
           Cetak / Export PDF
@@ -147,9 +148,12 @@ export function RapotView({
         {/* Institutional Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b-2 border-slate-900">
           <div className="flex items-center gap-4">
-            <MahadLogo className="w-12 h-12 shrink-0" />
+            <MahadLogo
+              className="w-12 h-12 shrink-0"
+              customLogoUrl={customLogoUrl}
+            />
             <div>
-              <p className="text-xs font-semibold tracking-wider text-teal-800 uppercase">
+              <p className="text-xs font-semibold tracking-wider text-blue-800 uppercase">
                 Yayasan Pendidikan Islam An-Nama'
               </p>
               <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
@@ -291,7 +295,7 @@ export function RapotView({
                     <td className="py-3 px-3 text-right text-xs text-slate-500">
                       Skala 100
                     </td>
-                    <td className="py-3 px-3 text-right font-mono text-base font-bold text-teal-800 tabular-nums">
+                    <td className="py-3 px-3 text-right font-mono text-base font-bold text-blue-900 tabular-nums">
                       {metrics.scoredCount > 0
                         ? metrics.totalNilaiAkhir.toFixed(2)
                         : '-'}
@@ -324,7 +328,7 @@ export function RapotView({
             <p className="text-xs font-medium text-slate-500">
               Predikat Kinerja
             </p>
-            <p className="mt-1 text-xl font-bold text-teal-800">
+            <p className="mt-1 text-xl font-bold text-blue-900">
               {metrics.predikat.label}
               {metrics.predikat.arab !== '-'
                 ? ` (${metrics.predikat.arab})`
@@ -383,7 +387,7 @@ export function RapotView({
                       className="flex items-start justify-between gap-2"
                     >
                       <span className="text-slate-700">
-                        {l.namaKegiatan} ({formatRupiah(l.realisasiAnggaran)})
+                        {l.namaKegiatan}
                       </span>
                       <span className="font-medium text-slate-900 shrink-0 tabular-nums">
                         {l.status}

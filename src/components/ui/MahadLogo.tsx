@@ -1,8 +1,23 @@
 interface MahadLogoProps {
   className?: string;
+  customLogoUrl?: string | null;
 }
 
-export function MahadLogo({ className = 'w-8 h-8' }: MahadLogoProps) {
+export function MahadLogo({
+  className = 'w-8 h-8',
+  customLogoUrl,
+}: MahadLogoProps) {
+  if (customLogoUrl) {
+    return (
+      <img
+        src={customLogoUrl}
+        alt="Logo Ma'had An-Nama'"
+        className={`${className} object-contain rounded-lg`}
+        referrerPolicy="no-referrer"
+      />
+    );
+  }
+
   return (
     <svg
       viewBox="0 0 40 40"
@@ -11,11 +26,11 @@ export function MahadLogo({ className = 'w-8 h-8' }: MahadLogoProps) {
       className={className}
       aria-hidden="true"
     >
-      <rect width="40" height="40" rx="8" fill="#0F766E" />
+      <rect width="40" height="40" rx="8" fill="#1E40AF" />
       <path
         d="M20 7L24.5 11.5H31V18L35.5 22.5L31 27V33.5H24.5L20 38L15.5 33.5H9V27L4.5 22.5L9 18V11.5H15.5L20 7Z"
-        stroke="#CCFBF1"
-        strokeOpacity="0.35"
+        stroke="#DBEAFE"
+        strokeOpacity="0.45"
         strokeWidth="1.2"
       />
       <path
@@ -30,7 +45,7 @@ export function MahadLogo({ className = 'w-8 h-8' }: MahadLogoProps) {
         strokeWidth="1.7"
         strokeLinecap="round"
       />
-      <circle cx="20" cy="11.5" r="1.6" fill="#99F6E4" />
+      <circle cx="20" cy="11.5" r="1.6" fill="#93C5FD" />
     </svg>
   );
 }

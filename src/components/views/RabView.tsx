@@ -1,10 +1,12 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   ArrowLeft,
   Check,
   CheckCircle2,
   Info,
+  Layers,
+  Lock,
   Pencil,
   Plus,
   Printer,
@@ -17,12 +19,17 @@ import {
   RabItem,
   RabLineItem,
   RabStatus,
+  SubmissionWindowSchedule,
+  SubmissionWindows,
   UserRole,
 } from '../../types';
 import {
+  formatDateTimeIndo,
+  formatHoursCountdown,
   formatRupiah,
   formatTanggalIndo,
   generateId,
+  getWindowRuntimeStatus,
 } from '../../utils/calculations';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { MahadLogo } from '../ui/MahadLogo';
@@ -36,6 +43,15 @@ interface RabViewProps {
   employees: Employee[];
   prokers: ProkerItem[];
   rabs: RabItem[];
+  rabKomponens: string[];
+  submissionWindows: SubmissionWindows;
+  customLogoUrl?: string | null;
+  onUpdateSubmissionWindow: (
+    key: keyof SubmissionWindows,
+    patch: Partial<SubmissionWindowSchedule>,
+  ) => void;
+  onAddRabKomponen: (name: string) => void;
+  onDeleteRabKomponen: (name: string) => void;
   onAddRab: (data: Omit<RabItem, 'id' | 'updatedAt'>) => void;
   onUpdateRab: (id: string, data: Partial<Omit<RabItem, 'id'>>) => void;
   onDeleteRab: (id: string) => void;
@@ -64,6 +80,12 @@ export function RabView({
   employees,
   prokers,
   rabs,
+  rabKomponens,
+  submissionWindows,
+  customLogoUrl,
+  onUpdateSubmissionWindow,
+  onAddRabKomponen,
+  onDeleteRabKomponen,
   onAddRab,
   onUpdateRab,
   onDeleteRab,
@@ -71,8 +93,21 @@ export function RabView({
   const [filterEmployee, setFilterEmployee] = useState<string>('Semua');
   const [filterStatus, setFilterStatus] = useState<string>('Semua');
   const [showFullPrintView, setShowFullPrintView] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
-  // Create / Edit RAB Modal (used by Pegawai for own RAB, and Admin for editing any RAB)
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 30000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  const rabRuntime = getWindowRuntimeStatus(submissionWindows.rab, nowMs);
+  const isRabOpenNow = rabRuntime.isOpenNow;
+
+  // Admin: Komponen Manager Modal
+  const [komponenModalOpen, setKomponenModalOpen] = useState(false);
+  const [newKomponenName, setNewKomponenName] = useState('');
+
+  // Create / Edit RAB Modal
   const [modalOpen, setModalOpen] = useState(false);
   const [editingRab, setEditingRab] = useState<RabItem | null>(null);
   const [rabForm, setRabForm] = useState({
@@ -161,6 +196,8 @@ export function RabView({
     (p) => p.employeeId === targetOwnerId && p.periode === periode,
   );
 
+  const defaultKomponen = rabKomponens[0] ?? 'Perlengkapan';
+
   const openCreateModal = () => {
     setEditingRab(null);
     setRabForm({
@@ -172,6 +209,7 @@ export function RabView({
       rincianItems: [
         {
           id: generateId('rli'),
+          komponen: defaultKomponen,
           uraian: '',
           volume: 1,
           satuan: 'paket',
@@ -191,7 +229,10 @@ export function RabView({
       prokerId: rab.prokerId ?? '',
       catatanPegawai: rab.catatanPegawai,
       catatanAdmin: rab.catatanAdmin,
-      rincianItems: rab.rincianItems.map((i) => ({ ...i })),
+      rincianItems: rab.rincianItems.map((i) => ({
+        ...i,
+        komponen: i.komponen || defaultKomponen,
+      })),
     });
     setFormError('');
     setModalOpen(true);
@@ -204,6 +245,7 @@ export function RabView({
         ...prev.rincianItems,
         {
           id: generateId('rli'),
+          komponen: defaultKomponen,
           uraian: '',
           volume: 1,
           satuan: 'buah',
@@ -293,6 +335,13 @@ export function RabView({
     setDecisionTarget(null);
   };
 
+  const handleAddKomponenSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newKomponenName.trim()) return;
+    onAddRabKomponen(newKomponenName);
+    setNewKomponenName('');
+  };
+
   // Unified Full Collective RAB Print Sheet (Admin)
   if (role === 'Admin' && showFullPrintView) {
     const approvedRabs = periodRabs.filter((r) => r.status === 'Disetujui');
@@ -316,7 +365,7 @@ export function RabView({
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900 transition-colors"
           >
             <Printer className="w-4 h-4" />
             Cetak / Export PDF RAB Full
@@ -327,9 +376,12 @@ export function RabView({
           {/* Official Header */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b-2 border-slate-900">
             <div className="flex items-center gap-4">
-              <MahadLogo className="w-12 h-12 shrink-0" />
+              <MahadLogo
+                className="w-12 h-12 shrink-0"
+                customLogoUrl={customLogoUrl}
+              />
               <div>
-                <p className="text-xs font-semibold tracking-wider text-teal-800 uppercase">
+                <p className="text-xs font-semibold tracking-wider text-blue-800 uppercase">
                   Yayasan Pendidikan Islam An-Nama'
                 </p>
                 <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
@@ -343,7 +395,7 @@ export function RabView({
             </div>
             <div className="sm:text-right">
               <p className="text-xs text-slate-500">Total Anggaran Disetujui</p>
-              <p className="mt-0.5 text-xl font-bold text-teal-800 font-mono tabular-nums">
+              <p className="mt-0.5 text-xl font-bold text-blue-900 font-mono tabular-nums">
                 {formatRupiah(grandTotalApproved)}
               </p>
               <p className="mt-0.5 text-xs text-slate-500">
@@ -405,7 +457,7 @@ export function RabView({
                     <td colSpan={5} className="py-3 px-4 text-right text-xs">
                       Grand Total Anggaran Disetujui ({periode})
                     </td>
-                    <td className="py-3 px-3 text-right font-mono text-base text-teal-800 tabular-nums">
+                    <td className="py-3 px-3 text-right font-mono text-base text-blue-900 tabular-nums">
                       {formatRupiah(grandTotalApproved)}
                     </td>
                   </tr>
@@ -435,7 +487,7 @@ export function RabView({
                   >
                     <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                       <div>
-                        <p className="text-xs font-semibold text-teal-800">
+                        <p className="text-xs font-semibold text-blue-800">
                           {rIdx + 1}. {owner?.nama} ({owner?.jabatan} ·{' '}
                           {owner?.niy})
                         </p>
@@ -458,6 +510,7 @@ export function RabView({
                       <thead>
                         <tr className="border-b border-slate-200 text-slate-500 bg-white">
                           <th className="py-2 px-3 w-10 text-center">No</th>
+                          <th className="py-2 px-3">Komponen</th>
                           <th className="py-2 px-3">Uraian Kebutuhan</th>
                           <th className="py-2 px-3 text-right">Volume</th>
                           <th className="py-2 px-3">Satuan</th>
@@ -470,6 +523,9 @@ export function RabView({
                           <tr key={line.id}>
                             <td className="py-2 px-3 text-center font-mono text-slate-400">
                               {lIdx + 1}
+                            </td>
+                            <td className="py-2 px-3 font-medium text-blue-900 whitespace-nowrap">
+                              {line.komponen}
                             </td>
                             <td className="py-2 px-3 text-slate-800">
                               {line.uraian}
@@ -533,16 +589,17 @@ export function RabView({
           </h1>
           <p className="mt-1 text-sm text-slate-500">
             {role === 'Admin'
-              ? `Tinjau, edit, setujui/tolak RAB masing-masing pegawai, lalu cetak kolektif · ${periode}`
-              : `Ajukan rincian anggaran kebutuhan kegiatan Anda kepada Admin · ${periode}`}
+              ? `Kelola daftar komponen RAB, tinjau, edit, ACC/Tolak RAB pegawai, lalu cetak kolektif · ${periode}`
+              : `Ajukan rincian anggaran kebutuhan dengan pilihan komponen yang tersedia · ${periode}`}
           </p>
         </div>
 
         {role === 'Pegawai' && (
           <button
             type="button"
+            disabled={!isRabOpenNow}
             onClick={openCreateModal}
-            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900 transition-colors whitespace-nowrap shrink-0 disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed"
           >
             <Plus className="w-4 h-4" />
             Buat RAB Baru
@@ -550,20 +607,59 @@ export function RabView({
         )}
 
         {role === 'Admin' && (
-          <button
-            type="button"
-            disabled={!allEmployeesChecked}
-            onClick={() => setShowFullPrintView(true)}
-            title={
-              allEmployeesChecked
-                ? 'Cetak seluruh RAB pegawai dalam 1 dokumen kolektif'
-                : 'Semua pegawai harus memiliki RAB yang sudah dicek (Disetujui/Ditolak) sebelum dicetak penuh'
-            }
-            className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap shrink-0 disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed"
-          >
-            <Printer className="w-4 h-4" />
-            Cetak RAB Full ({checkedCount}/{employees.length})
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setKomponenModalOpen(true)}
+              className="inline-flex items-center gap-2 px-3.5 py-2.5 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap"
+            >
+              <Layers className="w-4 h-4 text-blue-800" />
+              Kelola Komponen ({rabKomponens.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (isRabOpenNow) {
+                  onUpdateSubmissionWindow('rab', { isOpen: false });
+                } else {
+                  const now = new Date();
+                  const nextWeek = new Date(now.getTime() + 7 * 86400000);
+                  const toLocal = (d: Date) =>
+                    new Date(d.getTime() - d.getTimezoneOffset() * 60000)
+                      .toISOString()
+                      .slice(0, 16);
+                  const endMs = new Date(submissionWindows.rab.endAt).getTime();
+                  onUpdateSubmissionWindow('rab', {
+                    isOpen: true,
+                    startAt: toLocal(now),
+                    endAt:
+                      !Number.isNaN(endMs) && endMs > now.getTime()
+                        ? submissionWindows.rab.endAt
+                        : toLocal(nextWeek),
+                  });
+                }
+              }}
+              className="inline-flex items-center gap-2 px-3.5 py-2.5 text-xs font-semibold text-white bg-blue-800 rounded-lg hover:bg-blue-900 transition-colors whitespace-nowrap"
+            >
+              {isRabOpenNow
+                ? 'Tutup Pengisian RAB'
+                : 'Buka Pengisian RAB'}
+            </button>
+            <button
+              type="button"
+              disabled={!allEmployeesChecked}
+              onClick={() => setShowFullPrintView(true)}
+              title={
+                allEmployeesChecked
+                  ? 'Cetak seluruh RAB pegawai dalam 1 dokumen kolektif'
+                  : 'Semua pegawai harus memiliki RAB yang sudah dicek (Disetujui/Ditolak) sebelum dicetak penuh'
+              }
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900 transition-colors whitespace-nowrap disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed"
+            >
+              <Printer className="w-4 h-4" />
+              Cetak RAB Full ({checkedCount}/{employees.length})
+            </button>
+          </div>
         )}
       </div>
 
@@ -590,6 +686,20 @@ export function RabView({
                 </p>
               </div>
             </div>
+            <span className="text-xs font-semibold text-slate-700 shrink-0">
+              Periode Pengisian:{' '}
+              {isRabOpenNow ? (
+                <span className="text-red-600">
+                  Dibuka (Kurang {formatHoursCountdown(rabRuntime.msToClose)})
+                </span>
+              ) : rabRuntime.state === 'upcoming' ? (
+                <span className="text-blue-800">
+                  Segera Dibuka ({formatHoursCountdown(rabRuntime.msToOpen)})
+                </span>
+              ) : (
+                <span className="text-slate-500">{rabRuntime.badgeLabel}</span>
+              )}
+            </span>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t border-slate-100">
@@ -600,7 +710,7 @@ export function RabView({
                 onClick={() => setFilterEmployee(item.emp.id)}
                 className={`text-left p-3 rounded-lg border transition-colors ${
                   filterEmployee === item.emp.id
-                    ? 'border-teal-600 bg-teal-50/40'
+                    ? 'border-blue-700 bg-sky-50/70'
                     : 'border-slate-200 hover:border-slate-300 bg-slate-50/50'
                 }`}
               >
@@ -619,16 +729,52 @@ export function RabView({
         </div>
       )}
 
-      {/* Policy Notice for Pegawai */}
+      {/* Policy / Window Notice for Pegawai */}
       {role === 'Pegawai' && (
-        <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex items-center gap-3 text-xs text-slate-600">
-          <Info className="w-4 h-4 text-teal-700 shrink-0" />
-          <span>
-            Isi rincian kebutuhan anggaran Anda dengan lengkap. Admin akan
-            memeriksa, menyesuaikan bila perlu, lalu menyetujui (ACC) atau
-            menolak pengajuan RAB Anda.
-          </span>
-        </div>
+        isRabOpenNow ? (
+          <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+            <div className="flex items-center gap-3">
+              <Info className="w-4 h-4 text-blue-800 shrink-0" />
+              <span>
+                Periode pengisian RAB dibuka:{' '}
+                <strong>{formatDateTimeIndo(submissionWindows.rab.startAt)}</strong>{' '}
+                s/d{' '}
+                <strong>{formatDateTimeIndo(submissionWindows.rab.endAt)}</strong>
+              </span>
+            </div>
+            <span className="font-semibold text-red-600 tabular-nums">
+              Kurang {formatHoursCountdown(rabRuntime.msToClose)} lagi ditutup
+            </span>
+          </div>
+        ) : (
+          <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex items-center gap-3 text-xs font-medium text-amber-900">
+            <Lock className="w-4 h-4 shrink-0" />
+            <span>
+              {rabRuntime.state === 'upcoming' ? (
+                <>
+                  Periode pengisian RAB dijadwalkan pada{' '}
+                  <strong>
+                    {formatDateTimeIndo(submissionWindows.rab.startAt)}
+                  </strong>{' '}
+                  s/d{' '}
+                  <strong>
+                    {formatDateTimeIndo(submissionWindows.rab.endAt)}
+                  </strong>{' '}
+                  (Kurang{' '}
+                  <strong>{formatHoursCountdown(rabRuntime.msToOpen)}</strong>{' '}
+                  lagi dibuka, kurang{' '}
+                  <strong>{formatHoursCountdown(rabRuntime.msToClose)}</strong>{' '}
+                  lagi ditutup).
+                </>
+              ) : (
+                <>
+                  Periode pengisian RAB saat ini sedang{' '}
+                  <strong>{rabRuntime.badgeLabel}</strong>.
+                </>
+              )}
+            </span>
+          </div>
+        )
       )}
 
       {/* Filter Bar */}
@@ -639,7 +785,7 @@ export function RabView({
               aria-label="Filter Pegawai"
               value={filterEmployee}
               onChange={(e) => setFilterEmployee(e.target.value)}
-              className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-teal-600"
+              className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-700"
             >
               <option value="Semua">Semua Pegawai</option>
               {employees.map((emp) => (
@@ -654,7 +800,7 @@ export function RabView({
             aria-label="Filter Status RAB"
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
-            className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-teal-600"
+            className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-700"
           >
             <option value="Semua">Semua Status</option>
             <option value="Draft">Draft</option>
@@ -667,7 +813,7 @@ export function RabView({
             <button
               type="button"
               onClick={() => setFilterEmployee('Semua')}
-              className="text-xs font-medium text-teal-700 hover:underline"
+              className="text-xs font-medium text-blue-800 hover:underline"
             >
               Tampilkan Semua Pegawai
             </button>
@@ -693,7 +839,7 @@ export function RabView({
           <p className="text-sm font-medium text-slate-700">
             Belum ada data RAB pada filter ini.
           </p>
-          {role === 'Pegawai' && (
+          {role === 'Pegawai' && isRabOpenNow && (
             <p className="mt-1 text-xs text-slate-500">
               Klik "Buat RAB Baru" untuk mengisi rincian anggaran kegiatan Anda.
             </p>
@@ -707,6 +853,7 @@ export function RabView({
             const rabTotal = computeRabTotal(rab.rincianItems);
             const canPegawaiModify =
               role === 'Pegawai' &&
+              isRabOpenNow &&
               rab.employeeId === activeEmployee.id &&
               rab.status !== 'Disetujui';
 
@@ -725,7 +872,7 @@ export function RabView({
                       {rab.judulRab}
                     </h2>
                     {linkedProker && (
-                      <p className="mt-1 text-xs text-teal-700">
+                      <p className="mt-1 text-xs text-blue-800">
                         Terkait Program Kerja: {linkedProker.namaProgram}
                       </p>
                     )}
@@ -754,7 +901,7 @@ export function RabView({
                         <button
                           type="button"
                           onClick={() => openDecisionModal(rab, 'Disetujui')}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 transition-colors"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900 transition-colors"
                         >
                           <Check className="w-3.5 h-3.5" />
                           ACC
@@ -776,7 +923,7 @@ export function RabView({
                           type="button"
                           onClick={() => openEditModal(rab)}
                           title="Edit RAB"
-                          className="p-1.5 text-slate-500 hover:text-teal-700 hover:bg-slate-100 rounded-md"
+                          className="p-1.5 text-slate-500 hover:text-blue-800 hover:bg-slate-100 rounded-md"
                         >
                           <Pencil className="w-4 h-4" />
                         </button>
@@ -793,12 +940,13 @@ export function RabView({
                   </div>
                 </div>
 
-                {/* Line Items Table */}
+                {/* Line Items Table with Komponen */}
                 <div className="overflow-x-auto">
                   <table className="w-full text-left border-collapse text-xs sm:text-sm">
                     <thead>
                       <tr className="bg-slate-50/70 border-b border-slate-200 text-xs font-medium text-slate-500">
                         <th className="py-2.5 px-5 w-10">No</th>
+                        <th className="py-2.5 px-4">Komponen</th>
                         <th className="py-2.5 px-4">Uraian Kebutuhan</th>
                         <th className="py-2.5 px-4 text-right">Volume</th>
                         <th className="py-2.5 px-4">Satuan</th>
@@ -811,6 +959,9 @@ export function RabView({
                         <tr key={line.id}>
                           <td className="py-2.5 px-5 font-mono text-xs text-slate-400">
                             {idx + 1}
+                          </td>
+                          <td className="py-2.5 px-4 text-xs font-semibold text-blue-900 whitespace-nowrap">
+                            {line.komponen}
                           </td>
                           <td className="py-2.5 px-4 text-slate-800">
                             {line.uraian}
@@ -845,7 +996,7 @@ export function RabView({
                     )}
                     {rab.catatanAdmin && (
                       <p className="text-slate-700">
-                        <span className="font-semibold text-teal-800">
+                        <span className="font-semibold text-blue-800">
                           Catatan Admin:{' '}
                         </span>
                         {rab.catatanAdmin}
@@ -858,6 +1009,69 @@ export function RabView({
           })}
         </div>
       )}
+
+      {/* Modal Kelola Komponen RAB (Admin) */}
+      <Modal
+        isOpen={komponenModalOpen}
+        onClose={() => setKomponenModalOpen(false)}
+        title="Kelola Daftar Komponen RAB"
+        subtitle="Daftar komponen ini akan muncul sebagai pilihan dropdown saat pegawai mengisi RAB."
+        size="md"
+      >
+        <div className="space-y-4">
+          <form onSubmit={handleAddKomponenSubmit} className="flex gap-2">
+            <input
+              type="text"
+              value={newKomponenName}
+              onChange={(e) => setNewKomponenName(e.target.value)}
+              placeholder="Contoh: Seragam, Peralatan, Sewa Tempat..."
+              className="flex-1 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
+            />
+            <button
+              type="submit"
+              className="px-4 py-2 text-xs font-semibold text-white bg-blue-800 rounded-lg hover:bg-blue-900 whitespace-nowrap"
+            >
+              Tambah
+            </button>
+          </form>
+
+          <div className="border border-slate-200 rounded-lg divide-y divide-slate-100 max-h-64 overflow-y-auto">
+            {rabKomponens.length === 0 ? (
+              <p className="p-4 text-xs text-slate-500 text-center">
+                Belum ada komponen RAB.
+              </p>
+            ) : (
+              rabKomponens.map((k) => (
+                <div
+                  key={k}
+                  className="px-4 py-2.5 flex items-center justify-between text-sm"
+                >
+                  <span className="font-medium text-slate-800">{k}</span>
+                  <button
+                    type="button"
+                    disabled={rabKomponens.length <= 1}
+                    onClick={() => onDeleteRabKomponen(k)}
+                    title="Hapus komponen"
+                    className="p-1 text-slate-400 hover:text-rose-700 disabled:opacity-30"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="flex justify-end pt-2">
+            <button
+              type="button"
+              onClick={() => setKomponenModalOpen(false)}
+              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+            >
+              Tutup
+            </button>
+          </div>
+        </div>
+      </Modal>
 
       {/* Modal Create / Edit RAB */}
       <Modal
@@ -877,9 +1091,7 @@ export function RabView({
           onSubmit={(e) =>
             handleSaveRab(
               e,
-              role === 'Admin'
-                ? editingRab?.status
-                : 'Diajukan',
+              role === 'Admin' ? editingRab?.status : 'Diajukan',
             )
           }
           className="space-y-4"
@@ -903,7 +1115,7 @@ export function RabView({
                   setRabForm({ ...rabForm, judulRab: e.target.value })
                 }
                 placeholder="Contoh: RAB Kegiatan Tasmi' Kubro Semester Ganjil"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
               />
             </div>
 
@@ -947,7 +1159,7 @@ export function RabView({
             </div>
           </div>
 
-          {/* Dynamic Rincian Items */}
+          {/* Dynamic Rincian Items with Komponen dropdown */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
               <label className="text-xs font-semibold text-slate-800">
@@ -956,7 +1168,7 @@ export function RabView({
               <button
                 type="button"
                 onClick={addLineItem}
-                className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:text-teal-900"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-blue-800 hover:text-blue-950"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Tambah Baris Item
@@ -969,7 +1181,26 @@ export function RabView({
                   key={line.id}
                   className="grid grid-cols-12 gap-2 items-center p-2.5 bg-slate-50 border border-slate-200 rounded-lg"
                 >
-                  <div className="col-span-12 sm:col-span-5">
+                  <div className="col-span-12 sm:col-span-3">
+                    <select
+                      aria-label="Pilih Komponen"
+                      value={line.komponen}
+                      onChange={(e) =>
+                        updateLineItem(line.id, { komponen: e.target.value })
+                      }
+                      className="w-full px-2 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded-md focus:outline-none focus:border-blue-700"
+                    >
+                      {!rabKomponens.includes(line.komponen) && (
+                        <option value={line.komponen}>{line.komponen}</option>
+                      )}
+                      {rabKomponens.map((komp) => (
+                        <option key={komp} value={komp}>
+                          {komp}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="col-span-12 sm:col-span-4">
                     <input
                       type="text"
                       placeholder="Uraian barang/kebutuhan..."
@@ -977,10 +1208,10 @@ export function RabView({
                       onChange={(e) =>
                         updateLineItem(line.id, { uraian: e.target.value })
                       }
-                      className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:border-teal-600"
+                      className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:border-blue-700"
                     />
                   </div>
-                  <div className="col-span-4 sm:col-span-2">
+                  <div className="col-span-4 sm:col-span-1">
                     <input
                       type="number"
                       min={1}
@@ -991,10 +1222,10 @@ export function RabView({
                           volume: Number(e.target.value),
                         })
                       }
-                      className="w-full px-2.5 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-md focus:outline-none focus:border-teal-600"
+                      className="w-full px-2 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-md focus:outline-none focus:border-blue-700"
                     />
                   </div>
-                  <div className="col-span-4 sm:col-span-2">
+                  <div className="col-span-4 sm:col-span-1">
                     <input
                       type="text"
                       placeholder="Satuan"
@@ -1002,7 +1233,7 @@ export function RabView({
                       onChange={(e) =>
                         updateLineItem(line.id, { satuan: e.target.value })
                       }
-                      className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:border-teal-600"
+                      className="w-full px-2 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:border-blue-700"
                     />
                   </div>
                   <div className="col-span-10 sm:col-span-2">
@@ -1016,7 +1247,7 @@ export function RabView({
                           hargaSatuan: Number(e.target.value),
                         })
                       }
-                      className="w-full px-2.5 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-md focus:outline-none focus:border-teal-600"
+                      className="w-full px-2 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-md focus:outline-none focus:border-blue-700"
                     />
                   </div>
                   <div className="col-span-2 sm:col-span-1 text-right">
@@ -1036,7 +1267,7 @@ export function RabView({
 
             <div className="flex items-center justify-between pt-2 text-xs font-semibold text-slate-800">
               <span>Total Estimasi RAB</span>
-              <span className="text-sm font-mono text-teal-800 tabular-nums">
+              <span className="text-sm font-mono text-blue-900 tabular-nums">
                 {formatRupiah(computeRabTotal(rabForm.rincianItems))}
               </span>
             </div>
@@ -1054,7 +1285,7 @@ export function RabView({
               }
               disabled={role === 'Admin'}
               placeholder="Jelaskan urgensi atau detail penggunaan dana..."
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600 disabled:bg-slate-50"
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700 disabled:bg-slate-50"
             />
           </div>
 
@@ -1070,7 +1301,7 @@ export function RabView({
                   setRabForm({ ...rabForm, catatanAdmin: e.target.value })
                 }
                 placeholder="Catatan perubahan pagu / item dari Admin..."
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
               />
             </div>
           )}
@@ -1094,7 +1325,7 @@ export function RabView({
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800"
+                  className="px-4 py-2 text-sm font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900"
                 >
                   Ajukan RAB ke Admin
                 </button>
@@ -1102,7 +1333,7 @@ export function RabView({
             ) : (
               <button
                 type="submit"
-                className="px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800"
+                className="px-4 py-2 text-sm font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900"
               >
                 Simpan Perubahan RAB
               </button>
@@ -1158,7 +1389,7 @@ export function RabView({
                     ? 'Catatan persetujuan / pesan pencairan dana...'
                     : 'Tuliskan alasan penolakan atau item yang perlu direvisi...'
                 }
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
               />
             </div>
 
@@ -1174,7 +1405,7 @@ export function RabView({
                 type="submit"
                 className={`px-4 py-2 text-sm font-medium text-white rounded-lg transition-colors ${
                   decisionTarget.action === 'Disetujui'
-                    ? 'bg-emerald-700 hover:bg-emerald-800'
+                    ? 'bg-blue-800 hover:bg-blue-900'
                     : 'bg-rose-600 hover:bg-rose-700'
                 }`}
               >

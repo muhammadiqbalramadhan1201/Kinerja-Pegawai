@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { INITIAL_MAHAD_DATA } from '../data/seedData';
 import {
+  AppSettings,
   Employee,
   EvaluationSummary,
   KpiItem,
@@ -8,6 +9,8 @@ import {
   MahadDatabase,
   ProkerItem,
   RabItem,
+  SubmissionWindowSchedule,
+  SubmissionWindows,
 } from '../types';
 import { generateId } from '../utils/calculations';
 
@@ -21,6 +24,51 @@ function loadDatabase(): MahadDatabase {
     if (!parsed || !Array.isArray(parsed.employees)) {
       return INITIAL_MAHAD_DATA;
     }
+    const existingKpis = parsed.kpis ?? INITIAL_MAHAD_DATA.kpis;
+    const existingIds = new Set(existingKpis.map((k) => k.id));
+    const missingHistoricalKpis = INITIAL_MAHAD_DATA.kpis.filter(
+      (k) =>
+        k.periode !== 'Semester Ganjil 2026/2027' && !existingIds.has(k.id),
+    );
+
+    const rawWin = parsed.submissionWindows as
+      | (Partial<SubmissionWindows> & {
+          prokerOpen?: boolean;
+          lpjOpen?: boolean;
+          rabOpen?: boolean;
+        })
+      | undefined;
+
+    const submissionWindows: SubmissionWindows = {
+      proker:
+        rawWin?.proker ??
+        ({
+          ...INITIAL_MAHAD_DATA.submissionWindows.proker,
+          isOpen:
+            typeof rawWin?.prokerOpen === 'boolean'
+              ? rawWin.prokerOpen
+              : INITIAL_MAHAD_DATA.submissionWindows.proker.isOpen,
+        }),
+      lpj:
+        rawWin?.lpj ??
+        ({
+          ...INITIAL_MAHAD_DATA.submissionWindows.lpj,
+          isOpen:
+            typeof rawWin?.lpjOpen === 'boolean'
+              ? rawWin.lpjOpen
+              : INITIAL_MAHAD_DATA.submissionWindows.lpj.isOpen,
+        }),
+      rab:
+        rawWin?.rab ??
+        ({
+          ...INITIAL_MAHAD_DATA.submissionWindows.rab,
+          isOpen:
+            typeof rawWin?.rabOpen === 'boolean'
+              ? rawWin.rabOpen
+              : INITIAL_MAHAD_DATA.submissionWindows.rab.isOpen,
+        }),
+    };
+
     return {
       employees: (parsed.employees ?? INITIAL_MAHAD_DATA.employees).map(
         (emp) => {
@@ -41,11 +89,20 @@ function loadDatabase(): MahadDatabase {
           };
         },
       ),
-      kpis: parsed.kpis ?? INITIAL_MAHAD_DATA.kpis,
+      kpis: [...existingKpis, ...missingHistoricalKpis],
       summaries: parsed.summaries ?? INITIAL_MAHAD_DATA.summaries,
       prokers: parsed.prokers ?? INITIAL_MAHAD_DATA.prokers,
       lpjs: parsed.lpjs ?? INITIAL_MAHAD_DATA.lpjs,
-      rabs: parsed.rabs ?? INITIAL_MAHAD_DATA.rabs,
+      rabs: (parsed.rabs ?? INITIAL_MAHAD_DATA.rabs).map((r) => ({
+        ...r,
+        rincianItems: (r.rincianItems ?? []).map((item) => ({
+          ...item,
+          komponen: item.komponen || 'Perlengkapan',
+        })),
+      })),
+      rabKomponens: parsed.rabKomponens ?? INITIAL_MAHAD_DATA.rabKomponens,
+      submissionWindows,
+      appSettings: parsed.appSettings ?? INITIAL_MAHAD_DATA.appSettings,
     };
   } catch {
     return INITIAL_MAHAD_DATA;
@@ -139,6 +196,42 @@ export function useMahadStore() {
     setDb((prev) => ({
       ...prev,
       kpis: [...prev.kpis, ...newItems],
+    }));
+  };
+
+  const copyKpisBatch = (
+    items: Omit<
+      KpiItem,
+      | 'id'
+      | 'realisasi'
+      | 'catatanPegawai'
+      | 'skor'
+      | 'catatanPenilai'
+      | 'statusPenilaian'
+      | 'updatedAt'
+    >[],
+  ) => {
+    if (items.length === 0) return;
+    const nowIso = new Date().toISOString();
+    const created: KpiItem[] = items.map((item, idx) => ({
+      id: `${generateId('kpi')}-${idx}`,
+      employeeId: item.employeeId,
+      periode: item.periode,
+      kpi: item.kpi,
+      sasaranIndikator: item.sasaranIndikator,
+      jenis: item.jenis,
+      target: item.target,
+      bobot: Number(item.bobot),
+      realisasi: '',
+      catatanPegawai: '',
+      skor: null,
+      catatanPenilai: '',
+      statusPenilaian: 'Draft',
+      updatedAt: nowIso,
+    }));
+    setDb((prev) => ({
+      ...prev,
+      kpis: [...prev.kpis, ...created],
     }));
   };
 
@@ -281,6 +374,55 @@ export function useMahadStore() {
     }));
   };
 
+  // RAB Komponen Management (Admin)
+  const addRabKomponen = (name: string) => {
+    const clean = name.trim();
+    if (!clean) return;
+    setDb((prev) => {
+      if (
+        prev.rabKomponens.some((k) => k.toLowerCase() === clean.toLowerCase())
+      ) {
+        return prev;
+      }
+      return {
+        ...prev,
+        rabKomponens: [...prev.rabKomponens, clean],
+      };
+    });
+  };
+
+  const deleteRabKomponen = (name: string) => {
+    setDb((prev) => ({
+      ...prev,
+      rabKomponens: prev.rabKomponens.filter((k) => k !== name),
+    }));
+  };
+
+  // Submission Windows (Open/Close Proker, LPJ, RAB with date/time schedules)
+  const updateSubmissionWindow = (
+    key: keyof SubmissionWindows,
+    patch: Partial<SubmissionWindowSchedule>,
+  ) => {
+    setDb((prev) => ({
+      ...prev,
+      submissionWindows: {
+        ...prev.submissionWindows,
+        [key]: {
+          ...prev.submissionWindows[key],
+          ...patch,
+        },
+      },
+    }));
+  };
+
+  // App Settings (Logo upload / reset)
+  const updateAppSettings = (patch: Partial<AppSettings>) => {
+    setDb((prev) => ({
+      ...prev,
+      appSettings: { ...prev.appSettings, ...patch },
+    }));
+  };
+
   return {
     db,
     resetToDefault,
@@ -288,6 +430,7 @@ export function useMahadStore() {
     updateEmployee,
     deleteEmployee,
     addKpi,
+    copyKpisBatch,
     updateKpi,
     deleteKpi,
     upsertEvaluationSummary,
@@ -300,5 +443,9 @@ export function useMahadStore() {
     addRab,
     updateRab,
     deleteRab,
+    addRabKomponen,
+    deleteRabKomponen,
+    updateSubmissionWindow,
+    updateAppSettings,
   };
 }

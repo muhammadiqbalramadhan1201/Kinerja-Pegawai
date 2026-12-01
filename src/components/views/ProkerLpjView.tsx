@@ -1,9 +1,10 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   ExternalLink,
   FileText,
   Info,
+  Lock,
   Pencil,
   Plus,
   Trash2,
@@ -15,9 +16,16 @@ import {
   LpjStatus,
   ProkerItem,
   ProkerStatus,
+  SubmissionWindowSchedule,
+  SubmissionWindows,
   UserRole,
 } from '../../types';
-import { formatRupiah, formatTanggalIndo } from '../../utils/calculations';
+import {
+  formatDateTimeIndo,
+  formatHoursCountdown,
+  formatTanggalIndo,
+  getWindowRuntimeStatus,
+} from '../../utils/calculations';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Modal } from '../ui/Modal';
 import { StatusText } from '../ui/StatusText';
@@ -30,6 +38,11 @@ interface ProkerLpjViewProps {
   kpis: KpiItem[];
   prokers: ProkerItem[];
   lpjs: LpjItem[];
+  submissionWindows: SubmissionWindows;
+  onUpdateSubmissionWindow: (
+    key: keyof SubmissionWindows,
+    patch: Partial<SubmissionWindowSchedule>,
+  ) => void;
   onAddProker: (data: Omit<ProkerItem, 'id' | 'createdAt'>) => void;
   onUpdateProker: (id: string, data: Partial<Omit<ProkerItem, 'id'>>) => void;
   onDeleteProker: (id: string) => void;
@@ -46,6 +59,8 @@ export function ProkerLpjView({
   kpis,
   prokers,
   lpjs,
+  submissionWindows,
+  onUpdateSubmissionWindow,
   onAddProker,
   onUpdateProker,
   onDeleteProker,
@@ -58,14 +73,26 @@ export function ProkerLpjView({
   const [activeTab, setActiveTab] = useState<'proker' | 'lpj'>('proker');
   const [filterEmployee, setFilterEmployee] = useState<string>('Semua');
   const [filterStatus, setFilterStatus] = useState<string>('Semua');
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 30000);
+    return () => window.clearInterval(id);
+  }, []);
 
   // Strict domain rule: ONLY Pegawai fills/edits their own Proker & LPJ
   const isFillingOwn =
     role === 'Pegawai' && (!isPenilaiPegawai || pegawaiScope === 'saya');
-  const isReviewingOthers =
-    isPenilaiPegawai && pegawaiScope === 'review';
+  const isReviewingOthers = isPenilaiPegawai && pegawaiScope === 'review';
 
-  // Proker Form Modal (strictly for activeEmployee)
+  const prokerStatus = getWindowRuntimeStatus(submissionWindows.proker, nowMs);
+  const lpjStatus = getWindowRuntimeStatus(submissionWindows.lpj, nowMs);
+  const currentSchedule =
+    activeTab === 'proker' ? submissionWindows.proker : submissionWindows.lpj;
+  const currentRuntime = activeTab === 'proker' ? prokerStatus : lpjStatus;
+  const isCurrentTabOpen = currentRuntime.isOpenNow;
+
+  // Proker Form Modal (strictly for activeEmployee, without anggaran)
   const [prokerModalOpen, setProkerModalOpen] = useState(false);
   const [editingProker, setEditingProker] = useState<ProkerItem | null>(null);
   const [prokerForm, setProkerForm] = useState({
@@ -73,13 +100,12 @@ export function ProkerLpjView({
     namaProgram: '',
     tujuan: '',
     waktuPelaksanaan: '',
-    anggaran: 0,
     kebutuhan: '',
     targetOutput: '',
     status: 'Diajukan' as ProkerStatus,
   });
 
-  // LPJ Form Modal (strictly for activeEmployee)
+  // LPJ Form Modal (strictly for activeEmployee, without anggaran)
   const [lpjModalOpen, setLpjModalOpen] = useState(false);
   const [editingLpj, setEditingLpj] = useState<LpjItem | null>(null);
   const [lpjForm, setLpjForm] = useState({
@@ -87,7 +113,6 @@ export function ProkerLpjView({
     namaKegiatan: '',
     ringkasanPelaksanaan: '',
     realisasiTarget: '',
-    realisasiAnggaran: 0,
     kendalaSolusi: '',
     tautanDokumentasi: '',
     status: 'Diajukan' as LpjStatus,
@@ -118,7 +143,11 @@ export function ProkerLpjView({
       if (p.periode !== periode) return false;
       if (isFillingOwn && p.employeeId !== activeEmployee.id) return false;
       if (isReviewingOthers && p.employeeId === activeEmployee.id) return false;
-      if (!isFillingOwn && filterEmployee !== 'Semua' && p.employeeId !== filterEmployee) {
+      if (
+        !isFillingOwn &&
+        filterEmployee !== 'Semua' &&
+        p.employeeId !== filterEmployee
+      ) {
         return false;
       }
       if (filterStatus !== 'Semua' && p.status !== filterStatus) return false;
@@ -139,7 +168,11 @@ export function ProkerLpjView({
       if (l.periode !== periode) return false;
       if (isFillingOwn && l.employeeId !== activeEmployee.id) return false;
       if (isReviewingOthers && l.employeeId === activeEmployee.id) return false;
-      if (!isFillingOwn && filterEmployee !== 'Semua' && l.employeeId !== filterEmployee) {
+      if (
+        !isFillingOwn &&
+        filterEmployee !== 'Semua' &&
+        l.employeeId !== filterEmployee
+      ) {
         return false;
       }
       if (filterStatus !== 'Semua' && l.status !== filterStatus) return false;
@@ -170,7 +203,6 @@ export function ProkerLpjView({
       namaProgram: '',
       tujuan: '',
       waktuPelaksanaan: '',
-      anggaran: 0,
       kebutuhan: '',
       targetOutput: '',
       status: 'Diajukan',
@@ -185,7 +217,6 @@ export function ProkerLpjView({
       namaProgram: item.namaProgram,
       tujuan: item.tujuan,
       waktuPelaksanaan: item.waktuPelaksanaan,
-      anggaran: item.anggaran,
       kebutuhan: item.kebutuhan,
       targetOutput: item.targetOutput,
       status: item.status === 'Perlu Revisi' ? 'Diajukan' : item.status,
@@ -225,7 +256,6 @@ export function ProkerLpjView({
       namaKegiatan: '',
       ringkasanPelaksanaan: '',
       realisasiTarget: '',
-      realisasiAnggaran: 0,
       kendalaSolusi: '',
       tautanDokumentasi: '',
       status: 'Diajukan',
@@ -240,7 +270,6 @@ export function ProkerLpjView({
       namaKegiatan: item.namaKegiatan,
       ringkasanPelaksanaan: item.ringkasanPelaksanaan,
       realisasiTarget: item.realisasiTarget,
-      realisasiAnggaran: item.realisasiAnggaran,
       kendalaSolusi: item.kendalaSolusi,
       tautanDokumentasi: item.tautanDokumentasi,
       status: item.status === 'Perlu Revisi' ? 'Diajukan' : item.status,
@@ -350,14 +379,15 @@ export function ProkerLpjView({
           </p>
         </div>
 
-        {/* ONLY Pegawai filling their own Proker & LPJ sees create buttons */}
+        {/* ONLY Pegawai filling their own Proker & LPJ sees create buttons (when open) */}
         {isFillingOwn && (
           <div className="flex items-center gap-3 shrink-0">
             {activeTab === 'proker' ? (
               <button
                 type="button"
+                disabled={!prokerStatus.isOpenNow}
                 onClick={openCreateProker}
-                className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900 transition-colors whitespace-nowrap disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed"
               >
                 <Plus className="w-4 h-4" />
                 Buat Program Kerja
@@ -365,8 +395,9 @@ export function ProkerLpjView({
             ) : (
               <button
                 type="button"
+                disabled={!lpjStatus.isOpenNow}
                 onClick={openCreateLpj}
-                className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900 transition-colors whitespace-nowrap disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed"
               >
                 <Plus className="w-4 h-4" />
                 Buat LPJ Kegiatan
@@ -374,16 +405,122 @@ export function ProkerLpjView({
             )}
           </div>
         )}
+
+        {/* Quick Open/Close control for Admin */}
+        {role === 'Admin' && (
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                const key = activeTab === 'proker' ? 'proker' : 'lpj';
+                if (isCurrentTabOpen) {
+                  onUpdateSubmissionWindow(key, { isOpen: false });
+                } else {
+                  const now = new Date();
+                  const nextWeek = new Date(now.getTime() + 7 * 86400000);
+                  const toLocal = (d: Date) =>
+                    new Date(d.getTime() - d.getTimezoneOffset() * 60000)
+                      .toISOString()
+                      .slice(0, 16);
+                  const endMs = new Date(currentSchedule.endAt).getTime();
+                  onUpdateSubmissionWindow(key, {
+                    isOpen: true,
+                    startAt: toLocal(now),
+                    endAt:
+                      !Number.isNaN(endMs) && endMs > now.getTime()
+                        ? currentSchedule.endAt
+                        : toLocal(nextWeek),
+                  });
+                }
+              }}
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-white bg-blue-800 rounded-lg hover:bg-blue-900 transition-colors whitespace-nowrap"
+            >
+              {isCurrentTabOpen
+                ? `Tutup Pengisian ${activeTab === 'proker' ? 'Proker' : 'LPJ'}`
+                : `Buka Pengisian ${activeTab === 'proker' ? 'Proker' : 'LPJ'}`}
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Admin Read-Only Policy Banner */}
+      {/* Admin Policy Banner */}
       {role === 'Admin' && (
-        <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex items-center gap-3 text-xs text-slate-600">
-          <Info className="w-4 h-4 text-teal-700 shrink-0" />
+        <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-slate-600">
+          <div className="flex items-center gap-2.5">
+            <Info className="w-4 h-4 text-blue-800 shrink-0" />
+            <span>
+              Pengisian Program Kerja dan LPJ dilakukan oleh{' '}
+              <strong>Pegawai</strong> · Jadwal:{' '}
+              <strong>
+                {formatDateTimeIndo(currentSchedule.startAt)} s/d{' '}
+                {formatDateTimeIndo(currentSchedule.endAt)}
+              </strong>
+            </span>
+          </div>
+          <span className="font-semibold text-slate-700 shrink-0">
+            Status:{' '}
+            {isCurrentTabOpen ? (
+              <span className="text-red-600">
+                Dibuka (Kurang {formatHoursCountdown(currentRuntime.msToClose)})
+              </span>
+            ) : currentRuntime.state === 'upcoming' ? (
+              <span className="text-blue-800">
+                Segera Dibuka ({formatHoursCountdown(currentRuntime.msToOpen)})
+              </span>
+            ) : (
+              <span className="text-slate-500">
+                {currentRuntime.badgeLabel}
+              </span>
+            )}
+          </span>
+        </div>
+      )}
+
+      {/* Pegawai Schedule / Closed Notice */}
+      {isFillingOwn && !isCurrentTabOpen && (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex items-center gap-3 text-xs font-medium text-amber-900">
+          <Lock className="w-4 h-4 shrink-0" />
           <span>
-            Pengisian dan pengajuan Program Kerja serta LPJ dilakukan oleh
-            masing-masing <strong>Pegawai</strong>. Verifikasi dan penilaian
-            dilakukan oleh pegawai yang ditunjuk sebagai <strong>Penilai</strong>.
+            {currentRuntime.state === 'upcoming' ? (
+              <>
+                Pengisian{' '}
+                {activeTab === 'proker' ? 'Program Kerja (Proker)' : 'LPJ'} akan
+                dibuka pada{' '}
+                <strong>{formatDateTimeIndo(currentSchedule.startAt)}</strong>{' '}
+                s/d <strong>{formatDateTimeIndo(currentSchedule.endAt)}</strong>{' '}
+                (Kurang{' '}
+                <strong>{formatHoursCountdown(currentRuntime.msToOpen)}</strong>{' '}
+                lagi dibuka, kurang{' '}
+                <strong>
+                  {formatHoursCountdown(currentRuntime.msToClose)}
+                </strong>{' '}
+                lagi ditutup).
+              </>
+            ) : (
+              <>
+                Periode pengisian{' '}
+                {activeTab === 'proker' ? 'Program Kerja (Proker)' : 'LPJ'} saat
+                ini sedang <strong>{currentRuntime.badgeLabel}</strong>. Hubungi
+                Admin apabila perlu membuka pengisian kembali.
+              </>
+            )}
+          </span>
+        </div>
+      )}
+
+      {isFillingOwn && isCurrentTabOpen && (
+        <div className="bg-white border border-slate-200 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+          <div className="flex items-center gap-2.5">
+            <Info className="w-4 h-4 text-blue-800 shrink-0" />
+            <span>
+              Periode{' '}
+              {activeTab === 'proker' ? 'Program Kerja' : 'LPJ'} dibuka:{' '}
+              <strong>{formatDateTimeIndo(currentSchedule.startAt)}</strong> s/d{' '}
+              <strong>{formatDateTimeIndo(currentSchedule.endAt)}</strong>
+            </span>
+          </div>
+          <span className="font-semibold text-red-600 tabular-nums">
+            Kurang {formatHoursCountdown(currentRuntime.msToClose)} lagi ditutup
           </span>
         </div>
       )}
@@ -461,7 +598,7 @@ export function ProkerLpjView({
               aria-label="Filter Pegawai"
               value={filterEmployee}
               onChange={(e) => setFilterEmployee(e.target.value)}
-              className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-teal-600"
+              className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-700"
             >
               <option value="Semua">Semua Pegawai</option>
               {employees
@@ -480,7 +617,7 @@ export function ProkerLpjView({
             aria-label="Filter Status"
             value={filterStatus}
             onChange={(e) => setFilterStatus(e.target.value)}
-            className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-teal-600"
+            className="px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg focus:outline-none focus:border-blue-700"
           >
             <option value="Semua">Semua Status</option>
             <option value="Draft">Draft</option>
@@ -502,7 +639,7 @@ export function ProkerLpjView({
             <p className="text-sm font-medium text-slate-700">
               Belum ada Program Kerja pada filter yang dipilih.
             </p>
-            {isFillingOwn && (
+            {isFillingOwn && prokerStatus.isOpenNow && (
               <p className="mt-1 text-xs text-slate-500">
                 Klik tombol "Buat Program Kerja" untuk mengisi dan mengajukan
                 rencana kegiatan Anda.
@@ -516,6 +653,7 @@ export function ProkerLpjView({
               const linkedKpi = kpis.find((k) => k.id === item.kpiId);
               const canPegawaiEdit =
                 isFillingOwn &&
+                prokerStatus.isOpenNow &&
                 item.employeeId === activeEmployee.id &&
                 item.status !== 'Disetujui';
 
@@ -534,7 +672,7 @@ export function ProkerLpjView({
                         {item.namaProgram}
                       </h2>
                       {linkedKpi && (
-                        <p className="mt-1 text-xs text-teal-700">
+                        <p className="mt-1 text-xs text-blue-800">
                           Terhubung ke KPI: {linkedKpi.kpi}
                         </p>
                       )}
@@ -545,7 +683,7 @@ export function ProkerLpjView({
                         <button
                           type="button"
                           onClick={() => openReviewProker(item)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900 transition-colors whitespace-nowrap"
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           Review Proker
@@ -557,7 +695,7 @@ export function ProkerLpjView({
                             type="button"
                             onClick={() => openEditProker(item)}
                             title="Edit Proker"
-                            className="p-1.5 text-slate-500 hover:text-teal-700 hover:bg-slate-100 rounded-md"
+                            className="p-1.5 text-slate-500 hover:text-blue-800 hover:bg-slate-100 rounded-md"
                           >
                             <Pencil className="w-4 h-4" />
                           </button>
@@ -596,12 +734,6 @@ export function ProkerLpjView({
                       <p className="mt-1 font-medium text-slate-900">
                         {item.waktuPelaksanaan}
                       </p>
-                      <p className="mt-2 text-xs font-medium text-slate-500">
-                        Estimasi Anggaran
-                      </p>
-                      <p className="mt-0.5 font-semibold text-slate-900 tabular-nums">
-                        {formatRupiah(item.anggaran)}
-                      </p>
                     </div>
                     <div>
                       <p className="text-xs font-medium text-slate-500">
@@ -639,10 +771,10 @@ export function ProkerLpjView({
           <p className="text-sm font-medium text-slate-700">
             Belum ada Laporan Pertanggungjawaban (LPJ) pada filter yang dipilih.
           </p>
-          {isFillingOwn && (
+          {isFillingOwn && lpjStatus.isOpenNow && (
             <p className="mt-1 text-xs text-slate-500">
               Setelah kegiatan selesai dilaksanakan, klik "Buat LPJ Kegiatan"
-              untuk melaporkan realisasi target dan anggaran Anda.
+              untuk melaporkan realisasi target dan dokumentasi Anda.
             </p>
           )}
         </div>
@@ -653,6 +785,7 @@ export function ProkerLpjView({
             const linkedProker = prokers.find((p) => p.id === item.prokerId);
             const canPegawaiEdit =
               isFillingOwn &&
+              lpjStatus.isOpenNow &&
               item.employeeId === activeEmployee.id &&
               item.status !== 'Terverifikasi';
 
@@ -671,7 +804,7 @@ export function ProkerLpjView({
                       {item.namaKegiatan}
                     </h2>
                     {linkedProker && (
-                      <p className="mt-1 text-xs text-teal-700">
+                      <p className="mt-1 text-xs text-blue-800">
                         Terkait Proker: {linkedProker.namaProgram}
                       </p>
                     )}
@@ -687,7 +820,7 @@ export function ProkerLpjView({
                       <button
                         type="button"
                         onClick={() => openReviewLpj(item)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900 transition-colors whitespace-nowrap"
                       >
                         <FileText className="w-3.5 h-3.5" />
                         Verifikasi & Nilai LPJ
@@ -699,7 +832,7 @@ export function ProkerLpjView({
                           type="button"
                           onClick={() => openEditLpj(item)}
                           title="Edit LPJ"
-                          className="p-1.5 text-slate-500 hover:text-teal-700 hover:bg-slate-100 rounded-md"
+                          className="p-1.5 text-slate-500 hover:text-blue-800 hover:bg-slate-100 rounded-md"
                         >
                           <Pencil className="w-4 h-4" />
                         </button>
@@ -730,12 +863,6 @@ export function ProkerLpjView({
                     <p className="mt-1 text-slate-700 leading-relaxed">
                       {item.ringkasanPelaksanaan}
                     </p>
-                    <p className="mt-3 text-xs font-medium text-slate-500">
-                      Kendala & Solusi
-                    </p>
-                    <p className="mt-1 text-xs text-slate-600 leading-relaxed">
-                      {item.kendalaSolusi || '-'}
-                    </p>
                   </div>
                   <div>
                     <p className="text-xs font-medium text-slate-500">
@@ -747,10 +874,10 @@ export function ProkerLpjView({
                   </div>
                   <div>
                     <p className="text-xs font-medium text-slate-500">
-                      Realisasi Anggaran
+                      Kendala & Solusi
                     </p>
-                    <p className="mt-1 font-semibold text-slate-900 tabular-nums">
-                      {formatRupiah(item.realisasiAnggaran)}
+                    <p className="mt-1 text-xs text-slate-600 leading-relaxed">
+                      {item.kendalaSolusi || '-'}
                     </p>
                     {item.tautanDokumentasi && (
                       <div className="mt-3">
@@ -761,7 +888,7 @@ export function ProkerLpjView({
                           href={item.tautanDokumentasi}
                           target="_blank"
                           rel="noreferrer"
-                          className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-teal-700 hover:underline break-all"
+                          className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-blue-800 hover:underline break-all"
                         >
                           Buka Tautan
                           <ExternalLink className="w-3 h-3 shrink-0" />
@@ -785,7 +912,7 @@ export function ProkerLpjView({
         </div>
       )}
 
-      {/* Modal Create / Edit Proker (Strictly Pegawai Self) */}
+      {/* Modal Create / Edit Proker (No Estimasi Anggaran) */}
       <Modal
         isOpen={prokerModalOpen}
         onClose={() => setProkerModalOpen(false)}
@@ -810,7 +937,7 @@ export function ProkerLpjView({
                   setProkerForm({ ...prokerForm, namaProgram: e.target.value })
                 }
                 placeholder="Contoh: Dauroh Tahsin & Tasmi' Santri"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
               />
             </div>
 
@@ -847,7 +974,7 @@ export function ProkerLpjView({
                 setProkerForm({ ...prokerForm, tujuan: e.target.value })
               }
               placeholder="Jelaskan maksud dan tujuan program kerja ini..."
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600"
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
             />
           </div>
 
@@ -867,30 +994,10 @@ export function ProkerLpjView({
                   })
                 }
                 placeholder="Contoh: 12–14 Desember 2026"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Estimasi Anggaran (Rp)
-              </label>
-              <input
-                type="number"
-                min={0}
-                value={prokerForm.anggaran}
-                onChange={(e) =>
-                  setProkerForm({
-                    ...prokerForm,
-                    anggaran: Number(e.target.value),
-                  })
-                }
-                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
                 Target Output <span className="text-rose-600">*</span>
@@ -903,23 +1010,24 @@ export function ProkerLpjView({
                   setProkerForm({ ...prokerForm, targetOutput: e.target.value })
                 }
                 placeholder="Contoh: 25 santri lulus ujian tasmi'"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
               />
             </div>
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Kebutuhan Sarana & Prasarana
-              </label>
-              <input
-                type="text"
-                value={prokerForm.kebutuhan}
-                onChange={(e) =>
-                  setProkerForm({ ...prokerForm, kebutuhan: e.target.value })
-                }
-                placeholder="Contoh: Aula, proyektor, konsumsi..."
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600"
-              />
-            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Kebutuhan Sarana & Prasarana (Non-Anggaran)
+            </label>
+            <input
+              type="text"
+              value={prokerForm.kebutuhan}
+              onChange={(e) =>
+                setProkerForm({ ...prokerForm, kebutuhan: e.target.value })
+              }
+              placeholder="Contoh: Aula, proyektor, sertifikat (pengajuan dana diisi di menu RAB)"
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
+            />
           </div>
 
           <div className="pt-4 border-t border-slate-200 flex flex-wrap items-center justify-end gap-3">
@@ -939,7 +1047,7 @@ export function ProkerLpjView({
             </button>
             <button
               type="submit"
-              className="px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800"
+              className="px-4 py-2 text-sm font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900"
             >
               Ajukan Program Kerja
             </button>
@@ -947,7 +1055,7 @@ export function ProkerLpjView({
         </form>
       </Modal>
 
-      {/* Modal Create / Edit LPJ (Strictly Pegawai Self) */}
+      {/* Modal Create / Edit LPJ (No Realisasi Anggaran) */}
       <Modal
         isOpen={lpjModalOpen}
         onClose={() => setLpjModalOpen(false)}
@@ -1006,7 +1114,7 @@ export function ProkerLpjView({
                   setLpjForm({ ...lpjForm, namaKegiatan: e.target.value })
                 }
                 placeholder="Contoh: LPJ Tasmi' Kubro Semester Ganjil"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
               />
             </div>
           </div>
@@ -1026,44 +1134,24 @@ export function ProkerLpjView({
                 })
               }
               placeholder="Uraikan kronologi pelaksanaan, jumlah peserta, dan keterlibatan pihak terkait..."
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600"
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
             />
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Realisasi Target <span className="text-rose-600">*</span>
-              </label>
-              <input
-                type="text"
-                required
-                value={lpjForm.realisasiTarget}
-                onChange={(e) =>
-                  setLpjForm({ ...lpjForm, realisasiTarget: e.target.value })
-                }
-                placeholder="Contoh: 18 santri tuntas tasmi' 5 juz"
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
-                Realisasi Anggaran (Rp)
-              </label>
-              <input
-                type="number"
-                min={0}
-                value={lpjForm.realisasiAnggaran}
-                onChange={(e) =>
-                  setLpjForm({
-                    ...lpjForm,
-                    realisasiAnggaran: Number(e.target.value),
-                  })
-                }
-                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600"
-              />
-            </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              Realisasi Target <span className="text-rose-600">*</span>
+            </label>
+            <input
+              type="text"
+              required
+              value={lpjForm.realisasiTarget}
+              onChange={(e) =>
+                setLpjForm({ ...lpjForm, realisasiTarget: e.target.value })
+              }
+              placeholder="Contoh: 18 santri tuntas tasmi' 5 juz"
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
+            />
           </div>
 
           <div>
@@ -1077,7 +1165,7 @@ export function ProkerLpjView({
                 setLpjForm({ ...lpjForm, kendalaSolusi: e.target.value })
               }
               placeholder="Catatan kendala di lapangan dan langkah penyelesaiannya..."
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600"
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
             />
           </div>
 
@@ -1092,7 +1180,7 @@ export function ProkerLpjView({
                 setLpjForm({ ...lpjForm, tautanDokumentasi: e.target.value })
               }
               placeholder="https://drive.google.com/..."
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600"
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
             />
           </div>
 
@@ -1113,7 +1201,7 @@ export function ProkerLpjView({
             </button>
             <button
               type="submit"
-              className="px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800"
+              className="px-4 py-2 text-sm font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900"
             >
               Kirim LPJ
             </button>
@@ -1154,7 +1242,7 @@ export function ProkerLpjView({
               value={reviewProkerNote}
               onChange={(e) => setReviewProkerNote(e.target.value)}
               placeholder="Berikan catatan persetujuan atau poin revisi yang diperlukan..."
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600"
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
             />
           </div>
           <div className="pt-4 border-t border-slate-200 flex items-center justify-end gap-3">
@@ -1167,7 +1255,7 @@ export function ProkerLpjView({
             </button>
             <button
               type="submit"
-              className="px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800"
+              className="px-4 py-2 text-sm font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900"
             >
               Simpan Keputusan
             </button>
@@ -1210,7 +1298,7 @@ export function ProkerLpjView({
                 max={100}
                 value={reviewLpjScore}
                 onChange={(e) => setReviewLpjScore(e.target.value)}
-                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600"
+                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
               />
             </div>
           </div>
@@ -1223,8 +1311,8 @@ export function ProkerLpjView({
               rows={3}
               value={reviewLpjNote}
               onChange={(e) => setReviewLpjNote(e.target.value)}
-              placeholder="Catatan evaluasi efektivitas kegiatan, anggaran, atau perbaikan LPJ..."
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600"
+              placeholder="Catatan evaluasi efektivitas kegiatan atau perbaikan LPJ..."
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
             />
           </div>
 
@@ -1238,7 +1326,7 @@ export function ProkerLpjView({
             </button>
             <button
               type="submit"
-              className="px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800"
+              className="px-4 py-2 text-sm font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900"
             >
               Simpan Verifikasi
             </button>

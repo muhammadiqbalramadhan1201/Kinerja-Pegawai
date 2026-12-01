@@ -8,6 +8,7 @@ import {
   LogOut,
   Menu,
   RotateCcw,
+  Settings,
   Users,
   Wallet,
   X,
@@ -18,13 +19,14 @@ import { DashboardView } from './components/views/DashboardView';
 import { KpiView } from './components/views/KpiView';
 import { LoginView } from './components/views/LoginView';
 import { PegawaiView } from './components/views/PegawaiView';
+import { PengaturanView } from './components/views/PengaturanView';
 import { PenilaianView } from './components/views/PenilaianView';
 import { ProkerLpjView } from './components/views/ProkerLpjView';
 import { RabView } from './components/views/RabView';
 import { RapotView } from './components/views/RapotView';
 import { useMahadStore } from './hooks/useMahadStore';
 import { NavSection, UserRole } from './types';
-import { PERIODES } from './utils/calculations';
+import { PERIODES, getWindowRuntimeStatus } from './utils/calculations';
 
 const SESSION_STORAGE_KEY = 'mahad_annama_session_v1';
 const ADMIN_CREDENTIALS = {
@@ -59,6 +61,7 @@ export default function App() {
     updateEmployee,
     deleteEmployee,
     addKpi,
+    copyKpisBatch,
     updateKpi,
     deleteKpi,
     upsertEvaluationSummary,
@@ -71,6 +74,10 @@ export default function App() {
     addRab,
     updateRab,
     deleteRab,
+    addRabKomponen,
+    deleteRabKomponen,
+    updateSubmissionWindow,
+    updateAppSettings,
   } = useMahadStore();
 
   const [session, setSession] = useState<AuthSession | null>(() =>
@@ -83,6 +90,12 @@ export default function App() {
   const [periode, setPeriode] = useState<string>(PERIODES[0]);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 30000);
+    return () => window.clearInterval(id);
+  }, []);
 
   useEffect(() => {
     try {
@@ -157,6 +170,14 @@ export default function App() {
       icon: Award,
     });
 
+    if (role === 'Admin') {
+      items.push({
+        id: 'pengaturan',
+        label: 'Pengaturan',
+        icon: Settings,
+      });
+    }
+
     return items;
   }, [role, isPenilaiActive]);
 
@@ -179,6 +200,8 @@ export default function App() {
     }
     if (section === 'penilaian' && !isPenilaiActive) {
       setActiveSection('dashboard');
+    } else if (section === 'pengaturan' && role !== 'Admin') {
+      setActiveSection('dashboard');
     } else {
       setActiveSection(section);
     }
@@ -190,6 +213,7 @@ export default function App() {
       <LoginView
         employees={db.employees}
         adminCredentials={ADMIN_CREDENTIALS}
+        customLogoUrl={db.appSettings.customLogoUrl}
         onLoginSuccess={handleLoginSuccess}
       />
     );
@@ -208,17 +232,20 @@ export default function App() {
         />
       )}
 
-      {/* Sidebar */}
+      {/* Sidebar (Light Blue) */}
       <aside
-        className={`no-print fixed inset-y-0 left-0 z-50 w-[264px] bg-white border-r border-slate-200 flex flex-col justify-between transition-transform duration-200 lg:static lg:translate-x-0 shrink-0 ${
+        className={`no-print fixed inset-y-0 left-0 z-50 w-[276px] bg-sky-100 border-r border-sky-200 flex flex-col justify-between transition-transform duration-200 lg:static lg:translate-x-0 shrink-0 ${
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
         <div>
           {/* Institutional Brand */}
-          <div className="h-16 px-5 border-b border-slate-200 flex items-center justify-between">
+          <div className="h-16 px-5 border-b border-sky-200 flex items-center justify-between">
             <div className="flex items-center gap-3 min-w-0">
-              <MahadLogo className="w-8 h-8 shrink-0" />
+              <MahadLogo
+                className="w-8 h-8 shrink-0"
+                customLogoUrl={db.appSettings.customLogoUrl}
+              />
               <span className="font-display text-sm font-bold text-slate-900 tracking-tight truncate">
                 Ma'had An-Nama'
               </span>
@@ -226,7 +253,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setMobileMenuOpen(false)}
-              className="p-1.5 text-slate-400 hover:text-slate-700 lg:hidden"
+              className="p-1.5 text-slate-600 hover:text-slate-900 lg:hidden"
               aria-label="Tutup menu"
             >
               <X className="w-5 h-5" />
@@ -234,7 +261,7 @@ export default function App() {
           </div>
 
           {/* Active Session Summary inside Sidebar */}
-          <div className="px-4 py-3 border-b border-slate-100 bg-slate-50/70">
+          <div className="px-4 py-3 border-b border-sky-200 bg-sky-50/90">
             <p className="text-[11px] font-medium text-slate-500">
               Login Aktif
             </p>
@@ -243,7 +270,7 @@ export default function App() {
                 <p className="mt-0.5 text-xs font-semibold text-slate-900">
                   Administrator Lembaga
                 </p>
-                <p className="text-[11px] font-mono text-slate-500">
+                <p className="text-[11px] font-mono text-slate-600">
                   @{ADMIN_CREDENTIALS.username}
                 </p>
               </div>
@@ -252,7 +279,7 @@ export default function App() {
                 <p className="text-xs font-semibold text-slate-900 truncate">
                   {activeEmployee?.nama}
                 </p>
-                <p className="text-[11px] text-teal-700 font-medium">
+                <p className="text-[11px] text-blue-800 font-medium">
                   {activeEmployee?.isPenilai
                     ? 'Pegawai · Penilai Kinerja'
                     : `Pegawai · ${activeEmployee?.jabatan}`}
@@ -266,23 +293,47 @@ export default function App() {
             {navItems.map((item) => {
               const Icon = item.icon;
               const isActive = activeSection === item.id;
+              const prokerIsOpen = getWindowRuntimeStatus(
+                db.submissionWindows.proker,
+                nowMs,
+              ).isOpenNow;
+              const lpjIsOpen = getWindowRuntimeStatus(
+                db.submissionWindows.lpj,
+                nowMs,
+              ).isOpenNow;
+              const rabIsOpen = getWindowRuntimeStatus(
+                db.submissionWindows.rab,
+                nowMs,
+              ).isOpenNow;
+              const showRedNotif =
+                role === 'Pegawai' &&
+                ((item.id === 'proker_lpj' && (prokerIsOpen || lpjIsOpen)) ||
+                  (item.id === 'rab' && rabIsOpen));
+
               return (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => handleNavigate(item.id)}
-                  className={`w-full flex items-center gap-3 px-3.5 py-2.5 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
+                  className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 text-sm font-medium rounded-lg transition-colors whitespace-nowrap ${
                     isActive
-                      ? 'bg-teal-50 text-teal-800'
-                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                      ? 'bg-blue-800 text-white shadow-sm'
+                      : 'text-slate-800 hover:bg-sky-200/70 hover:text-slate-950'
                   }`}
                 >
-                  <Icon
-                    className={`w-4 h-4 shrink-0 ${
-                      isActive ? 'text-teal-700' : 'text-slate-400'
-                    }`}
-                  />
-                  <span className="truncate">{item.label}</span>
+                  <span className="flex items-center gap-3 min-w-0">
+                    <Icon
+                      className={`w-4 h-4 shrink-0 ${
+                        isActive ? 'text-white' : 'text-blue-800'
+                      }`}
+                    />
+                    <span className="truncate">{item.label}</span>
+                  </span>
+                  {showRedNotif && (
+                    <span className="px-2 py-0.5 text-[10px] font-bold bg-red-600 text-white rounded-full shrink-0">
+                      Silahkan diisi
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -290,11 +341,11 @@ export default function App() {
         </div>
 
         {/* Sidebar Bottom Controls */}
-        <div className="p-4 border-t border-slate-200 space-y-2.5">
+        <div className="p-4 border-t border-sky-200 space-y-2.5 bg-sky-50/60">
           <div>
             <label
               htmlFor="periode-select"
-              className="block text-xs font-medium text-slate-500 mb-1"
+              className="block text-xs font-medium text-slate-600 mb-1"
             >
               Periode Penilaian
             </label>
@@ -302,7 +353,7 @@ export default function App() {
               id="periode-select"
               value={periode}
               onChange={(e) => setPeriode(e.target.value)}
-              className="w-full px-3 py-2 text-xs font-medium text-slate-800 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-teal-600"
+              className="w-full px-3 py-2 text-xs font-medium text-slate-800 bg-white border border-sky-200 rounded-lg focus:outline-none focus:border-blue-700"
             >
               {PERIODES.map((p) => (
                 <option key={p} value={p}>
@@ -315,7 +366,7 @@ export default function App() {
           <button
             type="button"
             onClick={handleLogout}
-            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-lg hover:bg-rose-100/70 transition-colors"
+            className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900 transition-colors"
           >
             <LogOut className="w-3.5 h-3.5" />
             Keluar / Ganti Akun
@@ -325,7 +376,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setResetConfirmOpen(true)}
-              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 hover:text-slate-900 transition-colors"
+              className="w-full inline-flex items-center justify-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-sky-200 rounded-lg hover:bg-sky-50 hover:text-slate-900 transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               Reset Data Contoh
@@ -336,22 +387,22 @@ export default function App() {
 
       {/* Main Content Wrapper */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Top Bar with Breadcrumb & Authenticated Account Info */}
-        <header className="no-print sticky top-0 z-30 h-16 bg-white border-b border-slate-200 px-4 sm:px-6 flex items-center justify-between gap-4">
+        {/* Top Bar with Light Blue Background */}
+        <header className="no-print sticky top-0 z-30 h-16 bg-sky-100 border-b border-sky-200 px-4 sm:px-6 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Buka menu navigasi"
-              className="p-2 -ml-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg lg:hidden"
+              className="p-2 -ml-2 text-slate-700 hover:text-slate-950 hover:bg-sky-200/70 rounded-lg lg:hidden"
             >
               <Menu className="w-5 h-5" />
             </button>
             <div className="flex items-center gap-2 text-sm min-w-0">
-              <span className="hidden sm:inline text-slate-400 whitespace-nowrap">
+              <span className="hidden sm:inline text-slate-600 whitespace-nowrap">
                 Aplikasi Kinerja
               </span>
-              <span className="hidden sm:inline text-slate-300">/</span>
+              <span className="hidden sm:inline text-slate-400">/</span>
               <span className="font-semibold text-slate-900 truncate">
                 {currentNavLabel}
               </span>
@@ -363,7 +414,7 @@ export default function App() {
               <p className="text-xs font-semibold text-slate-900">
                 {role === 'Admin' ? 'Administrator' : activeEmployee?.nama}
               </p>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-[11px] text-slate-600">
                 {role === 'Admin'
                   ? 'Hak Akses Admin'
                   : activeEmployee?.isPenilai
@@ -374,7 +425,7 @@ export default function App() {
             <button
               type="button"
               onClick={handleLogout}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900 transition-colors whitespace-nowrap"
             >
               <LogOut className="w-3.5 h-3.5" />
               Keluar
@@ -394,6 +445,8 @@ export default function App() {
               summaries={db.summaries}
               prokers={db.prokers}
               lpjs={db.lpjs}
+              rabs={db.rabs}
+              submissionWindows={db.submissionWindows}
               onNavigate={handleNavigate}
             />
           )}
@@ -417,6 +470,7 @@ export default function App() {
               employees={db.employees}
               kpis={db.kpis}
               onAddKpi={addKpi}
+              onCopyKpisBatch={copyKpisBatch}
               onUpdateKpi={updateKpi}
               onDeleteKpi={deleteKpi}
               onNavigateToPenilaian={(empId) =>
@@ -434,6 +488,8 @@ export default function App() {
               kpis={db.kpis}
               prokers={db.prokers}
               lpjs={db.lpjs}
+              submissionWindows={db.submissionWindows}
+              onUpdateSubmissionWindow={updateSubmissionWindow}
               onAddProker={addProker}
               onUpdateProker={updateProker}
               onDeleteProker={deleteProker}
@@ -451,6 +507,12 @@ export default function App() {
               employees={db.employees}
               prokers={db.prokers}
               rabs={db.rabs}
+              rabKomponens={db.rabKomponens}
+              submissionWindows={db.submissionWindows}
+              customLogoUrl={db.appSettings.customLogoUrl}
+              onUpdateSubmissionWindow={updateSubmissionWindow}
+              onAddRabKomponen={addRabKomponen}
+              onDeleteRabKomponen={deleteRabKomponen}
               onAddRab={addRab}
               onUpdateRab={updateRab}
               onDeleteRab={deleteRab}
@@ -484,6 +546,16 @@ export default function App() {
               summaries={db.summaries}
               prokers={db.prokers}
               lpjs={db.lpjs}
+              customLogoUrl={db.appSettings.customLogoUrl}
+            />
+          )}
+
+          {activeSection === 'pengaturan' && role === 'Admin' && (
+            <PengaturanView
+              submissionWindows={db.submissionWindows}
+              appSettings={db.appSettings}
+              onUpdateSubmissionWindow={updateSubmissionWindow}
+              onUpdateAppSettings={updateAppSettings}
             />
           )}
         </main>

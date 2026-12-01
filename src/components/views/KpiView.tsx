@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
+  Copy,
   Eye,
   Pencil,
   Plus,
@@ -14,7 +15,7 @@ import {
   KpiJenis,
   UserRole,
 } from '../../types';
-import { calculateWeightedScore } from '../../utils/calculations';
+import { PERIODES, calculateWeightedScore } from '../../utils/calculations';
 import { ConfirmDialog } from '../ui/ConfirmDialog';
 import { Modal } from '../ui/Modal';
 import { StatusText } from '../ui/StatusText';
@@ -37,6 +38,18 @@ interface KpiViewProps {
       | 'updatedAt'
     >,
     targetEmployeeIds?: string[],
+  ) => void;
+  onCopyKpisBatch: (
+    items: Omit<
+      KpiItem,
+      | 'id'
+      | 'realisasi'
+      | 'catatanPegawai'
+      | 'skor'
+      | 'catatanPenilai'
+      | 'statusPenilaian'
+      | 'updatedAt'
+    >[],
   ) => void;
   onUpdateKpi: (id: string, data: Partial<Omit<KpiItem, 'id'>>) => void;
   onDeleteKpi: (id: string) => void;
@@ -63,6 +76,7 @@ export function KpiView({
   employees,
   kpis,
   onAddKpi,
+  onCopyKpisBatch,
   onUpdateKpi,
   onDeleteKpi,
   onNavigateToPenilaian,
@@ -122,6 +136,72 @@ export function KpiView({
 
   // Delete confirmation
   const [deleteTarget, setDeleteTarget] = useState<KpiItem | null>(null);
+
+  // Copy KPI Tahun Lalu Modal (Admin)
+  const pastPeriodOptions = useMemo(
+    () => PERIODES.filter((p) => p !== periode),
+    [periode],
+  );
+  const [copyModalOpen, setCopyModalOpen] = useState(false);
+  const [copySourcePeriode, setCopySourcePeriode] = useState<string>(
+    pastPeriodOptions[0] ?? 'Semester Genap 2025/2026',
+  );
+  const [copyScope, setCopyScope] = useState<'selected' | 'all'>('selected');
+  const [skipDuplicates, setSkipDuplicates] = useState(true);
+  const [copyNotice, setCopyNotice] = useState('');
+
+  const copyCandidates = useMemo(() => {
+    const sourceItems = kpis.filter((k) => {
+      if (k.periode !== copySourcePeriode) return false;
+      if (copyScope === 'selected' && k.employeeId !== effectiveEmployeeId) {
+        return false;
+      }
+      return true;
+    });
+
+    if (!skipDuplicates) return sourceItems;
+
+    return sourceItems.filter(
+      (src) =>
+        !kpis.some(
+          (existing) =>
+            existing.periode === periode &&
+            existing.employeeId === src.employeeId &&
+            existing.kpi.trim().toLowerCase() === src.kpi.trim().toLowerCase(),
+        ),
+    );
+  }, [kpis, copySourcePeriode, copyScope, effectiveEmployeeId, skipDuplicates, periode]);
+
+  const openCopyModal = () => {
+    const defaultSource =
+      pastPeriodOptions.find((p) =>
+        kpis.some((k) => k.periode === p),
+      ) ?? pastPeriodOptions[0] ?? '';
+    setCopySourcePeriode(defaultSource);
+    setCopyScope('selected');
+    setSkipDuplicates(true);
+    setCopyModalOpen(true);
+  };
+
+  const handleConfirmCopyKpi = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (copyCandidates.length === 0) return;
+    onCopyKpisBatch(
+      copyCandidates.map((item) => ({
+        employeeId: item.employeeId,
+        periode,
+        kpi: item.kpi,
+        sasaranIndikator: item.sasaranIndikator,
+        jenis: item.jenis,
+        target: item.target,
+        bobot: item.bobot,
+      })),
+    );
+    setCopyModalOpen(false);
+    setCopyNotice(
+      `Berhasil menyalin ${copyCandidates.length} tugas KPI dari ${copySourcePeriode} ke ${periode}.`,
+    );
+  };
 
   const openAddKpiModal = () => {
     setEditingKpi(null);
@@ -257,28 +337,54 @@ export function KpiView({
           </p>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex flex-wrap items-center gap-3 shrink-0">
           {isAdmin && (
-            <button
-              type="button"
-              onClick={openAddKpiModal}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap"
-            >
-              <Plus className="w-4 h-4" />
-              Tugaskan KPI Baru
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={openCopyModal}
+                className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-blue-900 bg-sky-50 border border-sky-300 rounded-lg hover:bg-sky-100 transition-colors whitespace-nowrap"
+              >
+                <Copy className="w-4 h-4" />
+                Copy Tugas KPI Tahun Lalu
+              </button>
+              <button
+                type="button"
+                onClick={openAddKpiModal}
+                className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900 transition-colors whitespace-nowrap"
+              >
+                <Plus className="w-4 h-4" />
+                Tugaskan KPI Baru
+              </button>
+            </>
           )}
           {isPenilaiPegawai && pegawaiScope === 'bawahan' && (
             <button
               type="button"
               onClick={() => onNavigateToPenilaian(effectiveEmployeeId)}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors whitespace-nowrap"
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900 transition-colors whitespace-nowrap"
             >
               Nilai KPI Pegawai Ini
             </button>
           )}
         </div>
       </div>
+
+      {copyNotice && (
+        <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs font-medium text-emerald-800 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            <span>{copyNotice}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setCopyNotice('')}
+            className="text-emerald-700 hover:underline font-semibold"
+          >
+            Tutup
+          </button>
+        </div>
+      )}
 
       {isPenilaiPegawai && (
         <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg w-fit">
@@ -322,7 +428,7 @@ export function KpiView({
                 id="kpi-employee-select"
                 value={effectiveEmployeeId}
                 onChange={(e) => setSelectedEmployeeId(e.target.value)}
-                className="w-full sm:max-w-md px-3 py-2 text-sm font-medium text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:border-teal-600"
+                className="w-full sm:max-w-md px-3 py-2 text-sm font-medium text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:border-blue-700"
               >
                 {employees.map((emp) => {
                   const empBobot = kpis
@@ -401,7 +507,7 @@ export function KpiView({
               <button
                 type="button"
                 onClick={openAddKpiModal}
-                className="mt-4 inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors"
+                className="mt-4 inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900 transition-colors"
               >
                 <Plus className="w-4 h-4" />
                 Tambah KPI Pertama
@@ -431,7 +537,7 @@ export function KpiView({
                     <td className="py-4 px-5 min-w-[220px]">
                       <p className="font-semibold text-slate-900">{item.kpi}</p>
                       {item.realisasi ? (
-                        <p className="mt-1 text-xs text-teal-800 line-clamp-2">
+                        <p className="mt-1 text-xs text-blue-800 line-clamp-2">
                           Realisasi: {item.realisasi}
                         </p>
                       ) : (
@@ -469,7 +575,7 @@ export function KpiView({
                           type="button"
                           onClick={() => openRealisasiModal(item)}
                           title="Lihat Detail / Input Realisasi"
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-teal-700 bg-teal-50 hover:bg-teal-100 rounded-md transition-colors"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-blue-800 bg-sky-50 hover:bg-sky-100 rounded-md transition-colors"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           {canEditRealisasi ? 'Input Realisasi' : 'Detail'}
@@ -480,7 +586,7 @@ export function KpiView({
                               type="button"
                               onClick={() => openEditKpiModal(item)}
                               title="Edit KPI"
-                              className="p-1.5 text-slate-500 hover:text-teal-700 hover:bg-slate-100 rounded-md transition-colors"
+                              className="p-1.5 text-slate-500 hover:text-blue-800 hover:bg-slate-100 rounded-md transition-colors"
                             >
                               <Pencil className="w-4 h-4" />
                             </button>
@@ -555,7 +661,7 @@ export function KpiView({
                     onChange={(e) =>
                       setKpiForm({ ...kpiForm, employeeId: e.target.value })
                     }
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-teal-600"
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-blue-700"
                   >
                     {employees.map((emp) => (
                       <option key={emp.id} value={emp.id}>
@@ -574,7 +680,7 @@ export function KpiView({
                     onChange={(e) =>
                       setTargetGroup(e.target.value as JenisPegawai)
                     }
-                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-teal-600"
+                    className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-blue-700"
                   >
                     {JENIS_PEGAWAI_GROUPS.map((g) => (
                       <option key={g} value={g}>
@@ -600,7 +706,7 @@ export function KpiView({
               value={kpiForm.kpi}
               onChange={(e) => setKpiForm({ ...kpiForm, kpi: e.target.value })}
               placeholder="Contoh: Pencapaian Target Setoran Hafalan Santri"
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600"
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
             />
           </div>
 
@@ -616,7 +722,7 @@ export function KpiView({
                 setKpiForm({ ...kpiForm, sasaranIndikator: e.target.value })
               }
               placeholder="Jelaskan tolok ukur keberhasilan indikator ini..."
-              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600"
+              className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
             />
           </div>
 
@@ -630,7 +736,7 @@ export function KpiView({
                 onChange={(e) =>
                   setKpiForm({ ...kpiForm, jenis: e.target.value as KpiJenis })
                 }
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-teal-600"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-blue-700"
               >
                 {KPI_JENIS_OPTIONS.map((j) => (
                   <option key={j} value={j}>
@@ -652,7 +758,7 @@ export function KpiView({
                   setKpiForm({ ...kpiForm, target: e.target.value })
                 }
                 placeholder='Contoh: "100%" atau "30 Santri"'
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
               />
             </div>
 
@@ -669,7 +775,7 @@ export function KpiView({
                 onChange={(e) =>
                   setKpiForm({ ...kpiForm, bobot: Number(e.target.value) })
                 }
-                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600"
+                className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
               />
             </div>
           </div>
@@ -684,7 +790,7 @@ export function KpiView({
             </button>
             <button
               type="submit"
-              className="px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800"
+              className="px-4 py-2 text-sm font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900"
             >
               {editingKpi ? 'Simpan Perubahan' : 'Tugaskan KPI'}
             </button>
@@ -707,7 +813,7 @@ export function KpiView({
                   Jenis: {realisasiTarget.jenis} · Target:{' '}
                   {realisasiTarget.target}
                 </span>
-                <span className="font-semibold text-teal-800 tabular-nums">
+                <span className="font-semibold text-blue-900 tabular-nums">
                   Bobot: {realisasiTarget.bobot}%
                 </span>
               </div>
@@ -729,7 +835,7 @@ export function KpiView({
                 onChange={(e) => setRealisasiInput(e.target.value)}
                 disabled={!canEditRealisasi}
                 placeholder="Tuliskan capaian nyata yang telah dilaksanakan..."
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600 disabled:bg-slate-50"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700 disabled:bg-slate-50"
               />
             </div>
 
@@ -743,12 +849,12 @@ export function KpiView({
                 onChange={(e) => setCatatanPegawaiInput(e.target.value)}
                 disabled={!canEditRealisasi}
                 placeholder="Keterangan tambahan atau kendala lapangan..."
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600 disabled:bg-slate-50"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700 disabled:bg-slate-50"
               />
             </div>
 
             {realisasiTarget.catatanPenilai && (
-              <div className="p-3 bg-teal-50/70 border border-teal-200 rounded-lg text-xs text-teal-900">
+              <div className="p-3 bg-sky-50/70 border border-sky-200 rounded-lg text-xs text-blue-900">
                 <p className="font-semibold mb-0.5">
                   Catatan Penilai (Skor: {realisasiTarget.skor ?? '-'}):
                 </p>
@@ -767,7 +873,7 @@ export function KpiView({
               {canEditRealisasi && (
                 <button
                   type="submit"
-                  className="px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800"
+                  className="px-4 py-2 text-sm font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900"
                 >
                   Simpan Realisasi
                 </button>
@@ -786,6 +892,131 @@ export function KpiView({
         title="Hapus Penugasan KPI?"
         message={`KPI "${deleteTarget?.kpi}" akan dihapus dari daftar penilaian pegawai pada periode ini.`}
       />
+
+      {/* Modal Copy Tugas KPI Tahun Lalu (Admin) */}
+      <Modal
+        isOpen={copyModalOpen}
+        onClose={() => setCopyModalOpen(false)}
+        title="Copy Tugas KPI Tahun Lalu"
+        subtitle={`Salin daftar indikator KPI dari periode sebelumnya ke ${periode}`}
+        size="xl"
+      >
+        <form onSubmit={handleConfirmCopyKpi} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Sumber Periode Tahun Lalu
+              </label>
+              <select
+                value={copySourcePeriode}
+                onChange={(e) => setCopySourcePeriode(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-blue-700"
+              >
+                {pastPeriodOptions.map((p) => {
+                  const count = kpis.filter((k) => k.periode === p).length;
+                  return (
+                    <option key={p} value={p}>
+                      {p} ({count} KPI)
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Target Penyalinan Pegawai
+              </label>
+              <select
+                value={copyScope}
+                onChange={(e) =>
+                  setCopyScope(e.target.value as 'selected' | 'all')
+                }
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:border-blue-700"
+              >
+                <option value="selected">
+                  Hanya {currentEmployee.nama}
+                </option>
+                <option value="all">
+                  Seluruh Pegawai ({employees.length} orang)
+                </option>
+              </select>
+            </div>
+          </div>
+
+          <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={skipDuplicates}
+              onChange={(e) => setSkipDuplicates(e.target.checked)}
+              className="w-4 h-4 accent-blue-800 rounded border-slate-300"
+            />
+            <span>
+              Lewati KPI yang sudah ada pada periode {periode} (hindari
+              duplikat)
+            </span>
+          </label>
+
+          <div className="border border-slate-200 rounded-xl overflow-hidden">
+            <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between text-xs font-semibold text-slate-700">
+              <span>Pratinjau KPI yang Akan Disalin</span>
+              <span className="tabular-nums text-blue-800">
+                {copyCandidates.length} indikator siap disalin
+              </span>
+            </div>
+
+            {copyCandidates.length === 0 ? (
+              <div className="p-6 text-center text-xs text-slate-500">
+                Tidak ada KPI yang tersedia untuk disalin dari{' '}
+                <strong>{copySourcePeriode}</strong> (atau seluruh KPI sudah
+                ada di {periode}).
+              </div>
+            ) : (
+              <div className="max-h-64 overflow-y-auto divide-y divide-slate-100">
+                {copyCandidates.map((item) => {
+                  const emp = employees.find((e) => e.id === item.employeeId);
+                  return (
+                    <div
+                      key={item.id}
+                      className="px-4 py-3 flex items-start justify-between gap-3 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <p className="font-semibold text-slate-900">
+                          {item.kpi}
+                        </p>
+                        <p className="text-slate-500 mt-0.5">
+                          {emp?.nama} · {item.jenis} · Target: {item.target}
+                        </p>
+                      </div>
+                      <span className="font-mono font-semibold text-blue-900 shrink-0 tabular-nums">
+                        {item.bobot}%
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="pt-4 border-t border-slate-200 flex items-center justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => setCopyModalOpen(false)}
+              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={copyCandidates.length === 0}
+              className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900 disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed"
+            >
+              <Copy className="w-4 h-4" />
+              Salin {copyCandidates.length} Tugas KPI
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

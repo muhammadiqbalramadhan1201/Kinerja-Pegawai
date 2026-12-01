@@ -27,7 +27,7 @@ export function ConfirmDialog({
           className={`p-2 rounded-lg shrink-0 ${
             tone === 'danger'
               ? 'bg-rose-50 text-rose-700'
-              : 'bg-teal-50 text-teal-700'
+              : 'bg-blue-50 text-blue-800'
           }`}
         >
           <AlertTriangle className="w-5 h-5" />
@@ -51,7 +51,7 @@ export function ConfirmDialog({
           className={`px-4 py-2 text-sm font-medium text-white rounded-lg transition-colors whitespace-nowrap ${
             tone === 'danger'
               ? 'bg-rose-600 hover:bg-rose-700'
-              : 'bg-teal-700 hover:bg-teal-800'
+              : 'bg-blue-800 hover:bg-blue-900'
           }`}
         >
           {confirmLabel}

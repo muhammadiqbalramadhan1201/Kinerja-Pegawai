@@ -11,7 +11,6 @@ import {
 import {
   calculateEmployeeKpiMetrics,
   calculateWeightedScore,
-  formatRupiah,
 } from '../../utils/calculations';
 import { StatusText } from '../ui/StatusText';
 
@@ -205,7 +204,7 @@ export function PenilaianView({
             id="eval-emp-select"
             value={effectiveEmployee.id}
             onChange={(e) => setSelectedEmployeeId(e.target.value)}
-            className="w-full px-3 py-2.5 text-sm font-medium text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:border-teal-600"
+            className="w-full px-3 py-2.5 text-sm font-medium text-slate-900 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:bg-white focus:border-blue-700"
           >
             {evaluableEmployees.map((emp) => {
               const eKpis = kpis.filter(
@@ -249,7 +248,7 @@ export function PenilaianView({
           </div>
           <div>
             <p className="text-xs text-slate-500">Predikat</p>
-            <p className="mt-1 text-sm font-semibold text-teal-700">
+            <p className="mt-1 text-sm font-semibold text-blue-800">
               {metrics.predikat.label}
               {metrics.predikat.arab !== '-'
                 ? ` (${metrics.predikat.arab})`
@@ -365,14 +364,14 @@ export function PenilaianView({
                                 );
                                 onUpdateKpi(item.id, { skor: num });
                               }}
-                              className="w-full px-3 py-1.5 text-sm font-mono font-semibold bg-white border border-slate-300 rounded-md focus:outline-none focus:border-teal-600"
+                              className="w-full px-3 py-1.5 text-sm font-mono font-semibold bg-white border border-slate-300 rounded-md focus:outline-none focus:border-blue-700"
                             />
                           </div>
                           <div>
                             <p className="text-xs font-medium text-slate-700 mb-1">
                               Nilai Tertimbang
                             </p>
-                            <div className="px-3 py-1.5 text-sm font-mono font-bold text-teal-800 bg-teal-50 border border-teal-200 rounded-md tabular-nums">
+                            <div className="px-3 py-1.5 text-sm font-mono font-bold text-blue-900 bg-sky-50 border border-sky-200 rounded-md tabular-nums">
                               {item.skor !== null ? weighted.toFixed(2) : '-'}
                             </div>
                           </div>
@@ -391,7 +390,7 @@ export function PenilaianView({
                                   .value as PenilaianStatus,
                               })
                             }
-                            className="w-full px-3 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded-md focus:outline-none focus:border-teal-600"
+                            className="w-full px-3 py-1.5 text-xs font-medium bg-white border border-slate-300 rounded-md focus:outline-none focus:border-blue-700"
                           >
                             <option value="Draft">Draft</option>
                             <option value="Terkirim">Terkirim</option>
@@ -413,7 +412,7 @@ export function PenilaianView({
                               })
                             }
                             placeholder="Umpan balik untuk indikator ini..."
-                            className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:border-teal-600"
+                            className="w-full px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:border-blue-700"
                           />
                         </div>
                       </div>
@@ -455,7 +454,7 @@ export function PenilaianView({
                   type="text"
                   value={namaPenilai}
                   onChange={(e) => setNamaPenilai(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
                 />
               </div>
               <div>
@@ -466,7 +465,7 @@ export function PenilaianView({
                   type="text"
                   value={jabatanPenilai}
                   onChange={(e) => setJabatanPenilai(e.target.value)}
-                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600"
+                  className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
                 />
               </div>
             </div>
@@ -480,7 +479,7 @@ export function PenilaianView({
                 value={rekomendasi}
                 onChange={(e) => setRekomendasi(e.target.value)}
                 placeholder="Tuliskan apresiasi, arahan pembinaan, atau rekomendasi pengembangan amanah..."
-                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-teal-600"
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:border-blue-700"
               />
             </div>
 
@@ -495,14 +494,14 @@ export function PenilaianView({
               <button
                 type="button"
                 onClick={() => handleSaveSummary('Terkirim')}
-                className="px-4 py-2 text-sm font-medium text-teal-800 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 transition-colors"
+                className="px-4 py-2 text-sm font-medium text-blue-900 bg-sky-50 border border-sky-200 rounded-lg hover:bg-sky-100 transition-colors"
               >
                 Kirim Penilaian
               </button>
               <button
                 type="button"
                 onClick={() => handleSaveSummary('Terverifikasi')}
-                className="px-4 py-2 text-sm font-medium text-white bg-teal-700 rounded-lg hover:bg-teal-800 transition-colors"
+                className="px-4 py-2 text-sm font-medium text-white bg-blue-800 rounded-lg hover:bg-blue-900 transition-colors"
               >
                 Finalisasi & Verifikasi Rapot
               </button>
@@ -513,7 +512,7 @@ export function PenilaianView({
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
             <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
-              <FolderKanban className="w-4 h-4 text-teal-700" />
+              <FolderKanban className="w-4 h-4 text-blue-800" />
               <h2 className="text-base font-semibold text-slate-900">
                 Program Kerja Terkait
               </h2>
@@ -533,9 +532,8 @@ export function PenilaianView({
                       <StatusText status={p.status} />
                     </div>
                     <p className="mt-1 text-xs text-slate-600">{p.tujuan}</p>
-                    <p className="mt-1 text-xs text-slate-500 tabular-nums">
-                      Waktu: {p.waktuPelaksanaan} · Anggaran:{' '}
-                      {formatRupiah(p.anggaran)}
+                    <p className="mt-1 text-xs text-slate-500">
+                      Waktu: {p.waktuPelaksanaan} · Output: {p.targetOutput}
                     </p>
                   </div>
                 ))}
@@ -545,7 +543,7 @@ export function PenilaianView({
 
           <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
             <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
-              <FileText className="w-4 h-4 text-teal-700" />
+              <FileText className="w-4 h-4 text-blue-800" />
               <h2 className="text-base font-semibold text-slate-900">
                 LPJ Yang Diserahkan
               </h2>
@@ -568,7 +566,6 @@ export function PenilaianView({
                       Realisasi: {l.realisasiTarget}
                     </p>
                     <p className="mt-1 text-xs text-slate-500 tabular-nums">
-                      Realisasi Anggaran: {formatRupiah(l.realisasiAnggaran)} ·
                       Skor LPJ: {l.skorLpj !== null ? `${l.skorLpj}/100` : '-'}
                     </p>
                   </div>
