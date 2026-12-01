@@ -13,6 +13,8 @@ import {
   X,
 } from 'lucide-react';
 import { MahadLogo } from './components/ui/MahadLogo';
+import { OfflineIndicator } from './components/ui/OfflineIndicator';
+import { PWAInstallButton } from './components/ui/PWAInstallButton';
 import { DashboardView } from './components/views/DashboardView';
 import { KpiView } from './components/views/KpiView';
 import { LoginView } from './components/views/LoginView';
@@ -202,18 +204,21 @@ export default function App() {
 
   if (!session) {
     return (
-      <LoginView
-        employees={db.employees}
-        adminCredentials={{
-          username: db.appSettings.adminUsername,
-          password: db.appSettings.adminPassword,
-        }}
-        customLogoUrl={db.appSettings.customLogoUrl}
-        onLoginSuccess={handleLoginSuccess}
-        onChangeEmployeePassword={(empId, newPassword) =>
-          updateEmployee(empId, { password: newPassword })
-        }
-      />
+      <>
+        <LoginView
+          employees={db.employees}
+          adminCredentials={{
+            username: db.appSettings.adminUsername,
+            password: db.appSettings.adminPassword,
+          }}
+          customLogoUrl={db.appSettings.customLogoUrl}
+          onLoginSuccess={handleLoginSuccess}
+          onChangeEmployeePassword={(empId, newPassword) =>
+            updateEmployee(empId, { password: newPassword })
+          }
+        />
+        <OfflineIndicator />
+      </>
     );
   }
 
@@ -408,7 +413,8 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <PWAInstallButton variant="header" />
             <div className="text-right hidden sm:block">
               <p className="text-xs font-semibold text-slate-900">
                 {role === 'Admin' ? 'Administrator' : activeEmployee?.nama}
@@ -563,6 +569,7 @@ export default function App() {
           )}
         </main>
       </div>
+      <OfflineIndicator />
     </div>
   );
 }

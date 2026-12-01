@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { Employee, UserRole } from '../../types';
 import { MahadLogo } from '../ui/MahadLogo';
+import { PWAInstallButton } from '../ui/PWAInstallButton';
 
 interface LoginViewProps {
   employees: Employee[];
@@ -444,6 +445,10 @@ export function LoginView({
             </button>
           </form>
         )}
+
+        <div className="mt-4">
+          <PWAInstallButton variant="login" />
+        </div>
 
         <p className="mt-6 text-xs text-slate-400 leading-relaxed">
           Pegawai yang ditunjuk Admin sebagai Penilai otomatis mendapatkan
