@@ -264,11 +264,11 @@ export default function App() {
 
       {/* Sidebar (Light Blue) */}
       <aside
-        className={`no-print fixed inset-y-0 left-0 z-50 w-[276px] bg-sky-100 border-r border-sky-200 flex flex-col justify-between transition-transform duration-200 lg:static lg:translate-x-0 shrink-0 ${
+        className={`no-print fixed inset-y-0 left-0 z-50 w-[276px] h-dvh bg-sky-100 border-r border-sky-200 flex flex-col transition-transform duration-200 lg:sticky lg:top-0 lg:translate-x-0 shrink-0 ${
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
-        <div>
+        <div className="shrink-0">
           {/* Institutional Brand */}
           <div className="h-16 px-5 border-b border-sky-200 flex items-center justify-between">
             <div className="flex items-center gap-3 min-w-0">
@@ -317,9 +317,13 @@ export default function App() {
               </div>
             )}
           </div>
+        </div>
 
-          {/* Navigation Links */}
-          <nav className="p-3 space-y-1" aria-label="Menu Utama">
+        {/* Navigation Links */}
+        <nav
+          className="flex-1 min-h-0 overflow-y-auto p-3 space-y-1"
+          aria-label="Menu Utama"
+        >
             {navItems.map((item) => {
               const Icon = item.icon;
               const isActive = activeSection === item.id;
@@ -380,11 +384,10 @@ export default function App() {
                 </button>
               );
             })}
-          </nav>
-        </div>
+        </nav>
 
-        {/* Sidebar Bottom Controls */}
-        <div className="p-4 border-t border-sky-200 space-y-2.5 bg-sky-50/60">
+        {/* Sidebar Bottom Controls (Locked at Bottom) */}
+        <div className="shrink-0 p-4 border-t border-sky-200 space-y-2.5 bg-sky-50/95">
           <div>
             <label
               htmlFor="periode-select"
